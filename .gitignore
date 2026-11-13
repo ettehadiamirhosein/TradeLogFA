@@ -1,0 +1,40 @@
+# Gradle local state and build outputs
+.gradle/
+**/build/
+
+# Android local configuration and generated files
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE-specific local files
+.idea/
+*.iml
+.vscode/
+
+# Environment files
+.env
+.env.*
+*.env
+
+# API credentials and local secrets
+secrets.properties
+credentials.properties
+api-keys.properties
+google-services.json
+service-account*.json
+*.pem
+*.p12
+*.key
+
+# Signing credentials
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
