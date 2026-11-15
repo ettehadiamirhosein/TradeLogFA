@@ -8,6 +8,17 @@ captures/
 .externalNativeBuild/
 .cxx/
 
+# Packaged apps and downloaded tool archives
+*.apk
+*.aab
+*.apks
+platform-*.zip
+build-tools_*.zip
+platform-tools_*.zip
+commandlinetools-*.zip
+gradle-*-bin.zip
+gradle-*-all.zip
+
 # IDE-specific local files
 .idea/
 *.iml
@@ -26,6 +37,7 @@ google-services.json
 service-account*.json
 *.pem
 *.p12
+*.pfx
 *.key
 
 # Signing credentials

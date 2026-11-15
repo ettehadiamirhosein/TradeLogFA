@@ -1,0 +1,4 @@
+# Keep generated Gradle wrapper files portable across operating systems.
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+*.jar binary
