@@ -1,0 +1,189 @@
+package com.tradelogfa.presentation.calendar
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tradelogfa.domain.model.GregorianJournalDate
+import com.tradelogfa.domain.model.SavedTrade
+import com.tradelogfa.domain.repository.TradeRepository
+import com.tradelogfa.domain.scoring.TradeScoreCalculator
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CalendarViewModel(
+    private val tradeRepository: TradeRepository,
+    initialMonth: YearMonth = YearMonth.now(),
+) : ViewModel() {
+    private val selection = MutableStateFlow(
+        CalendarSelection(
+            selectedMonth = initialMonth,
+            selectedDate = null,
+        ),
+    )
+
+    private val monthLoadState = selection
+        .map { it.selectedMonth }
+        .distinctUntilChanged()
+        .flatMapLatest(::observeMonth)
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        selection,
+        monthLoadState,
+        ::toUiState,
+    ).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = CalendarUiState(selectedMonth = initialMonth),
+    )
+
+    fun previousMonth() {
+        moveMonthBy(-1L)
+    }
+
+    fun nextMonth() {
+        moveMonthBy(1L)
+    }
+
+    fun selectDay(date: LocalDate?) {
+        selection.update { current ->
+            if (date == null || YearMonth.from(date) == current.selectedMonth) {
+                current.copy(selectedDate = date)
+            } else {
+                current
+            }
+        }
+    }
+
+    private fun moveMonthBy(months: Long) {
+        selection.update { current ->
+            val targetMonth = try {
+                current.selectedMonth.plusMonths(months)
+            } catch (_: DateTimeException) {
+                return@update current
+            }
+            val targetDate = current.selectedDate?.let { selectedDate ->
+                targetMonth.atDay(minOf(selectedDate.dayOfMonth, targetMonth.lengthOfMonth()))
+            }
+
+            CalendarSelection(
+                selectedMonth = targetMonth,
+                selectedDate = targetDate,
+            )
+        }
+    }
+
+    private fun observeMonth(month: YearMonth): Flow<CalendarMonthLoadState> = flow {
+        emitAll(tradeRepository.observeTrades(month))
+    }.map<List<SavedTrade>, CalendarMonthLoadState> { trades ->
+        CalendarMonthLoadState.Loaded(
+            month = month,
+            content = trades.toMonthContent(month),
+        )
+    }.onStart {
+        emit(CalendarMonthLoadState.Loading(month))
+    }.catch { error ->
+        emit(
+            CalendarMonthLoadState.Failed(
+                month = month,
+                message = error.message ?: error::class.simpleName ?: "Unknown calendar error",
+            ),
+        )
+    }
+
+    private fun toUiState(
+        selection: CalendarSelection,
+        loadState: CalendarMonthLoadState,
+    ): CalendarUiState {
+        if (selection.selectedMonth != loadState.month) {
+            return CalendarUiState(
+                selectedMonth = selection.selectedMonth,
+                selectedDate = selection.selectedDate,
+            )
+        }
+
+        return when (loadState) {
+            is CalendarMonthLoadState.Loading -> CalendarUiState(
+                selectedMonth = selection.selectedMonth,
+                selectedDate = selection.selectedDate,
+            )
+
+            is CalendarMonthLoadState.Loaded -> CalendarUiState(
+                selectedMonth = selection.selectedMonth,
+                selectedDate = selection.selectedDate,
+                daySummaries = loadState.content.daySummaries,
+                monthlyScore = loadState.content.monthlyScore,
+                isLoading = false,
+            )
+
+            is CalendarMonthLoadState.Failed -> CalendarUiState(
+                selectedMonth = selection.selectedMonth,
+                selectedDate = selection.selectedDate,
+                isLoading = false,
+                errorMessage = loadState.message,
+            )
+        }
+    }
+}
+
+private data class CalendarSelection(
+    val selectedMonth: YearMonth,
+    val selectedDate: LocalDate?,
+)
+
+private data class CalendarMonthContent(
+    val daySummaries: Map<LocalDate, CalendarDaySummary>,
+    val monthlyScore: Long,
+)
+
+private sealed interface CalendarMonthLoadState {
+    val month: YearMonth
+
+    data class Loading(
+        override val month: YearMonth,
+    ) : CalendarMonthLoadState
+
+    data class Loaded(
+        override val month: YearMonth,
+        val content: CalendarMonthContent,
+    ) : CalendarMonthLoadState
+
+    data class Failed(
+        override val month: YearMonth,
+        val message: String,
+    ) : CalendarMonthLoadState
+}
+
+private fun List<SavedTrade>.toMonthContent(month: YearMonth): CalendarMonthContent {
+    val completedTrades = map { it.trade }
+    val daySummaries = completedTrades
+        .groupBy { it.journalDate }
+        .map { (date, trades) ->
+            date.value to CalendarDaySummary(
+                tradeCount = trades.size,
+                score = TradeScoreCalculator.dailyScore(trades, date),
+            )
+        }
+        .toMap()
+        .toSortedMap()
+
+    return CalendarMonthContent(
+        daySummaries = daySummaries,
+        monthlyScore = TradeScoreCalculator.monthlyScore(completedTrades, month),
+    )
+}

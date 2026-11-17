@@ -6,7 +6,7 @@ TradeLog FA is an offline-first trading journal for Persian-speaking traders.
 
 Native Android
 
-## Planned Technology Stack
+## Technology Stack
 
 - Kotlin
 - Jetpack Compose
@@ -18,15 +18,19 @@ Native Android
 
 ## Initial MVP Scope
 
-- Manual trade entry
-- Trade editing
-- Trade history
-- Net P&L
-- Win rate
-- R-multiple analytics
+- Persian RTL Gregorian monthly calendar
+- Jalali date display derived from Android ICU
+- Daily trading journal for completed trades
+- TP, SL, Break Even, and Manual Close results
+- Create, edit, and delete workflows backed by Room
+- Reactive daily and monthly integer score totals
+- Offline application-private persistence
 
 ## Current Status
 
-Project initialization
+- Debug APK builds successfully with Gradle Wrapper 8.11.1.
+- 57 JVM unit tests pass.
+- Room schema version 1 is generated and tracked.
+- Android device and instrumentation verification are still pending.
 
-The application has not been implemented yet.
+This checkpoint is the first device-testable MVP; it has not yet been installed or exercised on an Android device.
