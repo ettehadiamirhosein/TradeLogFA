@@ -9,6 +9,7 @@ import com.tradelogfa.domain.model.CompletedTrade
 import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeFinalResult
+import java.time.YearMonth
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -56,9 +57,44 @@ class RoomTradeRepositoryTest {
                 trade = CompletedTrade(date, TradeFinalResult.takeProfit(3)),
             ),
         )
-        assertEquals(3, repository.getTrade(firstId)?.trade?.finalResult?.score)
+        assertEquals(3L, repository.getTrade(firstId)?.trade?.finalResult?.score)
 
         repository.deleteTrade(secondId)
         assertEquals(listOf(firstId), repository.observeTrades(date).first().map { it.id })
+    }
+
+    @Test
+    fun observeGregorianMonth_filtersBoundariesAndOrdersByDateThenId() = runTest {
+        val beforeMonth = GregorianJournalDate.of(2026, 10, 31)
+        val monthStart = GregorianJournalDate.of(2026, 11, 1)
+        val monthMiddle = GregorianJournalDate.of(2026, 11, 15)
+        val monthEnd = GregorianJournalDate.of(2026, 11, 30)
+        val afterMonth = GregorianJournalDate.of(2026, 12, 1)
+
+        repository.createTrade(CompletedTrade(beforeMonth, TradeFinalResult.takeProfit(1)))
+        val firstAtStart = repository.createTrade(
+            CompletedTrade(monthStart, TradeFinalResult.takeProfit(1)),
+        )
+        val secondAtStart = repository.createTrade(
+            CompletedTrade(monthStart, TradeFinalResult.stopLoss(1)),
+        )
+        val middle = repository.createTrade(
+            CompletedTrade(monthMiddle, TradeFinalResult.breakEven()),
+        )
+        val lastInMonth = repository.createTrade(
+            CompletedTrade(monthEnd, TradeFinalResult.manualClose()),
+        )
+        repository.createTrade(CompletedTrade(afterMonth, TradeFinalResult.takeProfit(1)))
+
+        val observed = repository.observeTrades(YearMonth.of(2026, 11)).first()
+
+        assertEquals(
+            listOf(firstAtStart, secondAtStart, middle, lastInMonth),
+            observed.map { it.id },
+        )
+        assertEquals(
+            listOf(monthStart, monthStart, monthMiddle, monthEnd),
+            observed.map { it.trade.journalDate },
+        )
     }
 }

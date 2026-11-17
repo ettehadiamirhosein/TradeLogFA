@@ -23,7 +23,7 @@ class TradeEntityMappingTest {
         val restored = savedTrade.toEntity().toDomain()
 
         assertEquals(savedTrade, restored)
-        assertEquals(3, restored.trade.finalResult.score)
+        assertEquals(3L, restored.trade.finalResult.score)
     }
 
     @Test
@@ -36,6 +36,6 @@ class TradeEntityMappingTest {
         val entity = trade.toEntity()
 
         assertNull(entity.resultLevel)
-        assertEquals(0, entity.resultType.let { TradeFinalResult(it, entity.resultLevel).score })
+        assertEquals(0L, entity.resultType.let { TradeFinalResult(it, entity.resultLevel).score })
     }
 }

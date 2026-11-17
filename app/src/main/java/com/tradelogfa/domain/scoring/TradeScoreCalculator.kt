@@ -6,12 +6,12 @@ import com.tradelogfa.domain.model.TradeFinalResult
 import java.time.YearMonth
 
 object TradeScoreCalculator {
-    fun score(result: TradeFinalResult): Int = result.score
+    fun score(result: TradeFinalResult): Long = result.score
 
     fun dailyScore(
         trades: Iterable<CompletedTrade>,
         date: GregorianJournalDate,
-    ): Int = trades
+    ): Long = trades
         .asSequence()
         .filter { it.journalDate == date }
         .map { it.finalResult.score }
@@ -20,12 +20,12 @@ object TradeScoreCalculator {
     fun monthlyScore(
         trades: Iterable<CompletedTrade>,
         month: YearMonth,
-    ): Int = trades
+    ): Long = trades
         .asSequence()
         .filter { YearMonth.from(it.journalDate.value) == month }
         .map { it.finalResult.score }
         .exactSum()
 
-    private fun Sequence<Int>.exactSum(): Int =
-        fold(0) { total, score -> Math.addExact(total, score) }
+    private fun Sequence<Long>.exactSum(): Long =
+        fold(0L) { total, score -> Math.addExact(total, score) }
 }

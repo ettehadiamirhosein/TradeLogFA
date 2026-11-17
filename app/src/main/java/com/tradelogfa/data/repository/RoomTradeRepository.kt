@@ -7,6 +7,8 @@ import com.tradelogfa.domain.model.CompletedTrade
 import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeId
+import com.tradelogfa.domain.repository.TradeRepository
+import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -19,6 +21,14 @@ class RoomTradeRepository(
     override fun observeTrades(date: GregorianJournalDate): Flow<List<SavedTrade>> =
         tradeDao.observeByDate(date.value.toEpochDay())
             .map { entities -> entities.map { it.toDomain() } }
+
+    override fun observeTrades(month: YearMonth): Flow<List<SavedTrade>> {
+        val range = month.toEpochDayRange()
+        return tradeDao.observeByEpochDayRange(
+            startEpochDay = range.startInclusive,
+            endExclusiveEpochDay = range.endExclusive,
+        ).map { entities -> entities.map { it.toDomain() } }
+    }
 
     override suspend fun getTrade(id: TradeId): SavedTrade? =
         tradeDao.getById(id.value)?.toDomain()
@@ -38,3 +48,13 @@ class RoomTradeRepository(
         }
     }
 }
+
+internal data class MonthEpochDayRange(
+    val startInclusive: Long,
+    val endExclusive: Long,
+)
+
+internal fun YearMonth.toEpochDayRange(): MonthEpochDayRange = MonthEpochDayRange(
+    startInclusive = atDay(1).toEpochDay(),
+    endExclusive = plusMonths(1).atDay(1).toEpochDay(),
+)

@@ -27,13 +27,13 @@ data class TradeFinalResult(
         }
     }
 
-    val score: Int
+    val score: Long
         get() = when (type) {
-            FinalResultType.TAKE_PROFIT -> checkNotNull(level)
-            FinalResultType.STOP_LOSS -> -checkNotNull(level)
+            FinalResultType.TAKE_PROFIT -> checkNotNull(level).toLong()
+            FinalResultType.STOP_LOSS -> -checkNotNull(level).toLong()
             FinalResultType.BREAK_EVEN,
             FinalResultType.MANUAL_CLOSE,
-            -> 0
+            -> 0L
         }
 
     companion object {

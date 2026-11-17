@@ -29,6 +29,19 @@ interface TradeDao {
     )
     fun observeByDate(epochDay: Long): Flow<List<TradeEntity>>
 
+    @Query(
+        """
+        SELECT * FROM completed_trades
+        WHERE journal_date_epoch_day >= :startEpochDay
+            AND journal_date_epoch_day < :endExclusiveEpochDay
+        ORDER BY journal_date_epoch_day ASC, id ASC
+        """,
+    )
+    fun observeByEpochDayRange(
+        startEpochDay: Long,
+        endExclusiveEpochDay: Long,
+    ): Flow<List<TradeEntity>>
+
     @Query("SELECT * FROM completed_trades WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): TradeEntity?
 
