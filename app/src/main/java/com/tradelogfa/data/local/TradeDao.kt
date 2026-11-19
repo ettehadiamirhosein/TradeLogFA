@@ -12,6 +12,9 @@ interface TradeDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(trade: TradeEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    fun insertForImport(trade: TradeEntity): Long
+
     @Query(
         """
         SELECT * FROM completed_trades
@@ -19,6 +22,14 @@ interface TradeDao {
         """,
     )
     fun observeAll(): Flow<List<TradeEntity>>
+
+    @Query(
+        """
+        SELECT * FROM completed_trades
+        ORDER BY id ASC
+        """,
+    )
+    fun snapshotForImport(): List<TradeEntity>
 
     @Query(
         """

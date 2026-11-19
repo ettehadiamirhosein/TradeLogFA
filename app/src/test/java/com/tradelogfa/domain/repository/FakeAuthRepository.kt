@@ -18,13 +18,26 @@ internal class FakeAuthRepository(
     var nextUnitResult: AuthResult<Unit> = AuthResult.Success(Unit)
     var emailSignInAttempts: Int = 0
         private set
+    var emailSignUpAttempts: Int = 0
+        private set
     var googleSignInAttempts: Int = 0
         private set
+    var verificationEmailAttempts: Int = 0
+        private set
+    var passwordResetAttempts: Int = 0
+        private set
+
+    fun emitSession(session: AuthSession) {
+        mutableSession.value = session
+    }
 
     override suspend fun signUpWithEmail(
         email: String,
         password: String,
-    ): AuthResult<AuthUser> = applyUserResult(nextUserResult)
+    ): AuthResult<AuthUser> {
+        emailSignUpAttempts += 1
+        return applyUserResult(nextUserResult)
+    }
 
     override suspend fun signInWithEmail(
         email: String,
@@ -39,12 +52,18 @@ internal class FakeAuthRepository(
         return applyUserResult(nextUserResult)
     }
 
-    override suspend fun sendEmailVerification(): AuthResult<Unit> = nextUnitResult
+    override suspend fun sendEmailVerification(): AuthResult<Unit> {
+        verificationEmailAttempts += 1
+        return nextUnitResult
+    }
 
     override suspend fun refreshCurrentUser(): AuthResult<AuthUser> =
         applyUserResult(nextUserResult)
 
-    override suspend fun sendPasswordResetEmail(email: String): AuthResult<Unit> = nextUnitResult
+    override suspend fun sendPasswordResetEmail(email: String): AuthResult<Unit> {
+        passwordResetAttempts += 1
+        return nextUnitResult
+    }
 
     override suspend fun signOut(): AuthResult<Unit> = nextUnitResult.also { result ->
         if (result is AuthResult.Success) mutableSession.value = AuthSession.SignedOut

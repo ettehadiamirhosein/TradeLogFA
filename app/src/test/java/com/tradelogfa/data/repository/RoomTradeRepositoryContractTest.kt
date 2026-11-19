@@ -119,6 +119,14 @@ private class TestTradeDao(
     var deleteAffectedRowsOverride: Int? = null
 
     override suspend fun insert(trade: TradeEntity): Long {
+        return insertEntity(trade)
+    }
+
+    override fun insertForImport(trade: TradeEntity): Long = insertEntity(trade)
+
+    override fun snapshotForImport(): List<TradeEntity> = trades.values.sortedBy { it.id }
+
+    private fun insertEntity(trade: TradeEntity): Long {
         val id = if (trade.id == 0L) {
             (trades.keys.maxOrNull() ?: 0L) + 1L
         } else {
