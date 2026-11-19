@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -27,7 +28,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.tradelogfa.R
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 
 @Composable
 fun CalendarScreen(
@@ -50,9 +56,11 @@ fun CalendarScreen(
     jalaliDateConverter: JalaliDateConverter,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onSelectMonth: (YearMonth) -> Unit,
     onSelectDay: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showMonthYearPicker by rememberSaveable { mutableStateOf(false) }
     val weeks = remember(state.selectedMonth) { calendarWeeks(state.selectedMonth) }
     val jalaliDates = remember(state.selectedMonth, jalaliDateConverter) {
         weeks.flatten()
@@ -77,6 +85,7 @@ fun CalendarScreen(
                 state = state,
                 onPreviousMonth = onPreviousMonth,
                 onNextMonth = onNextMonth,
+                onChooseMonth = { showMonthYearPicker = true },
             )
             CalendarStatus(state)
             WeekdayHeader()
@@ -98,6 +107,16 @@ fun CalendarScreen(
                 textAlign = TextAlign.Center,
             )
         }
+    }
+
+    if (showMonthYearPicker) {
+        CalendarMonthYearPicker(
+            initialMonth = state.selectedMonth,
+            onResult = { month ->
+                showMonthYearPicker = false
+                if (month != null) onSelectMonth(month)
+            },
+        )
     }
 }
 
@@ -123,7 +142,10 @@ private fun MonthSummaryCard(
     state: CalendarUiState,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
+    onChooseMonth: () -> Unit,
 ) {
+    val displayedMonth = formatGregorianMonth(state.selectedMonth)
+    val chooseMonthLabel = stringResource(R.string.calendar_choose_month_year)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -143,14 +165,31 @@ private fun MonthSummaryCard(
                 TextButton(onClick = onPreviousMonth) {
                     Text(stringResource(R.string.previous_month))
                 }
-                Text(
-                    text = formatGregorianMonth(state.selectedMonth),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
+                TextButton(
+                    onClick = onChooseMonth,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$chooseMonthLabel، $displayedMonth"
+                        },
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = displayedMonth,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = chooseMonthLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
+                }
                 TextButton(onClick = onNextMonth) {
                     Text(stringResource(R.string.next_month))
                 }

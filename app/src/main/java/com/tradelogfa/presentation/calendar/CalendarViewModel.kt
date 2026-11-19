@@ -60,6 +60,10 @@ class CalendarViewModel(
         moveMonthBy(1L)
     }
 
+    fun selectMonth(month: YearMonth) {
+        selection.update { current -> current.withMonth(month) }
+    }
+
     fun selectDay(date: LocalDate?) {
         selection.update { current ->
             if (date == null || YearMonth.from(date) == current.selectedMonth) {
@@ -77,14 +81,7 @@ class CalendarViewModel(
             } catch (_: DateTimeException) {
                 return@update current
             }
-            val targetDate = current.selectedDate?.let { selectedDate ->
-                targetMonth.atDay(minOf(selectedDate.dayOfMonth, targetMonth.lengthOfMonth()))
-            }
-
-            CalendarSelection(
-                selectedMonth = targetMonth,
-                selectedDate = targetDate,
-            )
+            current.withMonth(targetMonth)
         }
     }
 
@@ -144,7 +141,14 @@ class CalendarViewModel(
 private data class CalendarSelection(
     val selectedMonth: YearMonth,
     val selectedDate: LocalDate?,
-)
+) {
+    fun withMonth(month: YearMonth): CalendarSelection = copy(
+        selectedMonth = month,
+        selectedDate = selectedDate?.let { date ->
+            month.atDay(minOf(date.dayOfMonth, month.lengthOfMonth()))
+        },
+    )
+}
 
 private data class CalendarMonthContent(
     val daySummaries: Map<LocalDate, CalendarDaySummary>,

@@ -76,6 +76,7 @@ private fun TradeLogFaApp(
                     jalaliDateConverter = jalaliDateConverter,
                     onPreviousMonth = calendarViewModel::previousMonth,
                     onNextMonth = calendarViewModel::nextMonth,
+                    onSelectMonth = calendarViewModel::selectMonth,
                     onSelectDay = { selectedDate ->
                         calendarViewModel.selectDay(selectedDate)
                         journalEpochDay = selectedDate.toEpochDay()

@@ -14,7 +14,7 @@ internal val saturdayFirstWeekDays: List<DayOfWeek> = listOf(
     DayOfWeek.FRIDAY,
 )
 
-private val persianGregorianMonthNames = listOf(
+internal val persianGregorianMonthNames = listOf(
     "ژانویه",
     "فوریه",
     "مارس",

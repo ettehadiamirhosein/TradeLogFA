@@ -7,6 +7,12 @@
     <string name="calendar_subtitle">گزارش ماهانه بر پایه تاریخ میلادی</string>
     <string name="previous_month">ماه قبل</string>
     <string name="next_month">ماه بعد</string>
+    <string name="calendar_choose_month_year">انتخاب ماه و سال</string>
+    <string name="calendar_month_year_picker_title">انتخاب ماه و سال میلادی</string>
+    <string name="calendar_year_label">سال میلادی</string>
+    <string name="calendar_year_invalid">سال معتبر وارد کنید.</string>
+    <string name="calendar_picker_confirm">تأیید</string>
+    <string name="calendar_picker_cancel">انصراف</string>
     <string name="month_score">مجموع امتیاز ماه</string>
     <string name="calendar_loading">در حال بارگذاری معاملات این ماه…</string>
     <string name="calendar_error_title">بارگذاری معاملات ناموفق بود</string>

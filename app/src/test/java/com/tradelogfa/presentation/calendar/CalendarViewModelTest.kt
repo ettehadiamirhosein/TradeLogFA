@@ -84,6 +84,36 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun `direct month selection jumps to November 2026 in one update`() = runTest(dispatcher) {
+        val initialMonth = YearMonth.of(2021, 4)
+        val november2026 = YearMonth.of(2026, 11)
+        val repository = CalendarTestRepository()
+        val viewModel = CalendarViewModel(repository, initialMonth)
+
+        runCurrent()
+        viewModel.selectMonth(november2026)
+        runCurrent()
+
+        assertEquals(november2026, viewModel.uiState.value.selectedMonth)
+        assertNull(viewModel.uiState.value.selectedDate)
+        assertEquals(listOf(initialMonth, november2026), repository.observedMonths)
+    }
+
+    @Test
+    fun `direct month selection crosses year and preserves valid day`() = runTest(dispatcher) {
+        val repository = CalendarTestRepository()
+        val viewModel = CalendarViewModel(repository, YearMonth.of(2026, 12))
+
+        runCurrent()
+        viewModel.selectDay(LocalDate.of(2026, 12, 15))
+        viewModel.selectMonth(YearMonth.of(2027, 1))
+        runCurrent()
+
+        assertEquals(YearMonth.of(2027, 1), viewModel.uiState.value.selectedMonth)
+        assertEquals(LocalDate.of(2027, 1, 15), viewModel.uiState.value.selectedDate)
+    }
+
+    @Test
     fun `navigation stops safely at supported YearMonth boundaries`() = runTest(dispatcher) {
         val repository = CalendarTestRepository()
         val minimumMonth = YearMonth.of(Year.MIN_VALUE, 1)
@@ -101,6 +131,23 @@ class CalendarViewModelTest {
     }
 
     @Test
+    fun `direct month selection accepts both supported YearMonth boundaries`() = runTest(dispatcher) {
+        val repository = CalendarTestRepository()
+        val viewModel = CalendarViewModel(repository, YearMonth.of(2026, 11))
+        val minimumMonth = YearMonth.of(Year.MIN_VALUE, 1)
+        val maximumMonth = YearMonth.of(Year.MAX_VALUE, 12)
+
+        runCurrent()
+        viewModel.selectMonth(minimumMonth)
+        runCurrent()
+        assertEquals(minimumMonth, viewModel.uiState.value.selectedMonth)
+
+        viewModel.selectMonth(maximumMonth)
+        runCurrent()
+        assertEquals(maximumMonth, viewModel.uiState.value.selectedMonth)
+    }
+
+    @Test
     fun `selected day is clamped safely for leap and non leap February`() = runTest(dispatcher) {
         val repository = CalendarTestRepository()
         val leapViewModel = CalendarViewModel(repository, YearMonth.of(2024, 1))
@@ -109,8 +156,8 @@ class CalendarViewModelTest {
         runCurrent()
         leapViewModel.selectDay(LocalDate.of(2024, 1, 31))
         regularViewModel.selectDay(LocalDate.of(2023, 1, 31))
-        leapViewModel.nextMonth()
-        regularViewModel.nextMonth()
+        leapViewModel.selectMonth(YearMonth.of(2024, 2))
+        regularViewModel.selectMonth(YearMonth.of(2023, 2))
         runCurrent()
 
         assertEquals(LocalDate.of(2024, 2, 29), leapViewModel.uiState.value.selectedDate)
@@ -153,7 +200,7 @@ class CalendarViewModelTest {
     }
 
     @Test
-    fun `month navigation cancels obsolete flow and applies new month updates`() = runTest(dispatcher) {
+    fun `direct month selection cancels obsolete flow and applies new month updates`() = runTest(dispatcher) {
         val november = YearMonth.of(2026, 11)
         val december = YearMonth.of(2026, 12)
         val repository = CalendarTestRepository()
@@ -167,7 +214,7 @@ class CalendarViewModelTest {
         runCurrent()
         assertEquals(1L, viewModel.uiState.value.monthlyScore)
 
-        viewModel.nextMonth()
+        viewModel.selectMonth(december)
         runCurrent()
         assertEquals(december, viewModel.uiState.value.selectedMonth)
         assertTrue(viewModel.uiState.value.isLoading)
