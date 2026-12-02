@@ -6,8 +6,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,10 +41,11 @@ internal fun PeriodStepper(
 
 @Composable
 private fun StepButton(label: String, pointsRight: Boolean, onClick: (() -> Unit)?) {
-    IconButton(
+    FilledTonalIconButton(
         onClick = { onClick?.invoke() },
         enabled = onClick != null,
         modifier = Modifier.size(48.dp).semantics { contentDescription = label },
+        shape = MaterialTheme.shapes.small,
     ) {
         val color = LocalContentColor.current
         Canvas(Modifier.size(20.dp)) {

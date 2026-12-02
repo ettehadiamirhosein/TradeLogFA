@@ -1,5 +1,7 @@
 package com.tradelogfa.presentation.dashboard
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,17 +18,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,24 +35,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tradelogfa.R
 import com.tradelogfa.domain.scoring.DashboardDaySummary
+import com.tradelogfa.domain.scoring.DashboardFilters
 import com.tradelogfa.domain.scoring.DashboardPeriod
 import com.tradelogfa.presentation.calendar.JalaliDateConverter
 import com.tradelogfa.presentation.calendar.convertForDisplay
 import com.tradelogfa.presentation.calendar.formatGregorianDate
 import com.tradelogfa.presentation.calendar.formatJalaliDate
 import com.tradelogfa.presentation.calendar.formatScore
+import com.tradelogfa.presentation.components.AddTradeButton
+import com.tradelogfa.presentation.components.TradeHeading
+import com.tradelogfa.presentation.components.TradePanel
+import com.tradelogfa.presentation.theme.TradeLogColors
 import com.tradelogfa.presentation.theme.scoreColor
 import com.tradelogfa.presentation.theme.scoreStyle
 import java.time.LocalDate
@@ -63,6 +72,8 @@ fun DashboardScreen(
     onOpenJournalDay: (LocalDate) -> Unit,
     onAddTradeToday: () -> Unit,
     onSelectPeriod: (DashboardPeriod) -> Unit,
+    onUpdateFilters: (DashboardFilters.() -> DashboardFilters) -> Unit,
+    onResetFilters: () -> Unit,
     onRetry: () -> Unit,
     onOpenSecurity: (() -> Unit)? = null,
     onOpenAccountMode: (() -> Unit)? = null,
@@ -81,38 +92,30 @@ fun DashboardScreen(
         ) {
             Column(
                 modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                DashboardBrandHeader()
                 DashboardHeader(formatGregorianDate(state.today), jalaliToday, onOpenSecurity)
-                Button(
-                    onClick = onAddTradeToday,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Text(stringResource(R.string.dashboard_add_trade))
-                }
+                AddTradeButton(stringResource(R.string.dashboard_add_trade), onAddTradeToday)
                 DashboardPeriodPicker(state.period, onSelectPeriod)
                 when {
                     state.isLoading -> DashboardLoading()
                     state.loadFailed -> DashboardError(onRetry)
                     else -> state.analytics?.let { analytics ->
-                        val range = analytics.range
-                        if (range.start != range.endInclusive) {
+                        DashboardFilterPanel(state.filters, state.filterOptions, onUpdateFilters, onResetFilters)
+                        if (state.filters.isActive && analytics.summary.tradeCount == 0L) {
                             Text(
-                                text = stringResource(
-                                    R.string.dashboard_period_range,
-                                    formatGregorianDate(range.start),
-                                    formatGregorianDate(range.endInclusive),
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
+                                text = stringResource(R.string.dashboard_filters_no_matches),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
                         CumulativePerformanceCard(analytics, state.period)
+                        AnalyticsSummaryCard(analytics.summary)
                         OutcomeRatioCard(analytics.summary)
                         SetupPerformanceCard(analytics.setups)
-                        AnalyticsSummaryCard(analytics.summary)
                     }
                 }
                 state.stats?.recentDays?.takeIf { it.isNotEmpty() }?.let { days ->
@@ -129,6 +132,36 @@ fun DashboardScreen(
 }
 
 @Composable
+private fun DashboardBrandHeader() {
+    val labelStyle = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr)
+    TradePanel(color = colorResource(R.color.kianex_black), shape = MaterialTheme.shapes.large) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.kianex_lockup),
+                contentDescription = stringResource(R.string.app_name),
+                modifier = Modifier.size(160.dp),
+            )
+            Text(
+                text = stringResource(R.string.kianex_descriptor),
+                color = TradeLogColors.OnSurface,
+                style = labelStyle.copy(letterSpacing = 1.5.sp),
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.kianex_tagline),
+                color = TradeLogColors.Primary,
+                style = labelStyle,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
 private fun DashboardHeader(
     gregorianToday: String,
     jalaliToday: String?,
@@ -139,12 +172,8 @@ private fun DashboardHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = stringResource(R.string.dashboard_title),
-                style = MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.semantics { heading() },
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            TradeHeading(stringResource(R.string.dashboard_title), MaterialTheme.typography.headlineLarge)
             Text(
                 text = gregorianToday,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -159,7 +188,11 @@ private fun DashboardHeader(
             }
         }
         if (onOpenSecurity != null) {
-            TextButton(onClick = onOpenSecurity, modifier = Modifier.heightIn(min = 48.dp)) {
+            OutlinedButton(
+                onClick = onOpenSecurity,
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = MaterialTheme.shapes.small,
+            ) {
                 Text(stringResource(R.string.debug_local_security))
             }
         }
@@ -171,41 +204,33 @@ private fun DashboardPeriodPicker(selectedPeriod: DashboardPeriod, onSelectPerio
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = if (maxWidth < 320.dp || LocalDensity.current.fontScale >= 1.3f) 2 else 4
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.dashboard_period_picker),
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.semantics { heading() },
-            )
-            Column(Modifier.selectableGroup()) {
-                DashboardPeriod.entries.chunked(columns).forEach { periods ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        periods.forEach { period ->
-                            val selected = selectedPeriod == period
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectPeriod(period) },
-                                label = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TradeHeading(stringResource(R.string.dashboard_period_picker), MaterialTheme.typography.titleSmall)
+            TradePanel(color = colors.surfaceContainerLow) {
+                Column(
+                    Modifier.selectableGroup().padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    DashboardPeriod.entries.chunked(columns).forEach { periods ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            periods.forEach { period ->
+                                val selected = selectedPeriod == period
+                                Box(
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(if (selected) colors.primaryContainer else colors.surfaceContainerLow)
+                                        .selectable(selected, role = Role.RadioButton, onClick = { onSelectPeriod(period) })
+                                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Text(
                                         text = stringResource(period.label),
-                                        modifier = Modifier.fillMaxWidth(),
+                                        color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                        style = if (selected) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
                                         textAlign = TextAlign.Center,
-                                        style = MaterialTheme.typography.bodyMedium,
                                     )
-                                },
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                shape = MaterialTheme.shapes.small,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colors.primaryContainer,
-                                    selectedLabelColor = colors.onPrimaryContainer,
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = selected,
-                                    selectedBorderColor = colors.primary,
-                                    selectedBorderWidth = 2.dp,
-                                ),
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -230,16 +255,8 @@ private fun RecentJournalDays(
     val colors = MaterialTheme.colorScheme
     val openDayLabel = stringResource(R.string.dashboard_open_recent_day)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.dashboard_recent_days),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() },
-        )
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            color = colors.surface,
-        ) {
+        TradeHeading(stringResource(R.string.dashboard_recent_days))
+        TradePanel {
             Column {
                 days.forEachIndexed { index, day ->
                     if (index > 0) HorizontalDivider(color = colors.outlineVariant)

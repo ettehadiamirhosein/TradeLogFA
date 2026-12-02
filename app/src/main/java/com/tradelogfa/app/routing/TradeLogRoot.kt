@@ -558,6 +558,8 @@ private fun TradeJournalContent(
                     onOpenJournalDay = { openDay(it) },
                     onAddTradeToday = { openDay(LocalDate.now(), launchEditor = true) },
                     onSelectPeriod = dashboardViewModel::selectPeriod,
+                    onUpdateFilters = dashboardViewModel::updateFilters,
+                    onResetFilters = dashboardViewModel::resetFilters,
                     onRetry = dashboardViewModel::retry,
                     onOpenSecurity = onOpenSecurity,
                     onOpenAccountMode = onOpenAccountMode,

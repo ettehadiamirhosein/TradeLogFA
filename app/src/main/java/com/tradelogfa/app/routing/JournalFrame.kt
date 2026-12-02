@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tradelogfa.R
@@ -36,37 +37,46 @@ internal fun JournalFrame(
 ) {
     val colors = MaterialTheme.colorScheme
     val bottomInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+    val navColor = colors.surfaceContainerLow
     Column(Modifier.fillMaxSize().background(colors.background)) {
         Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(bottomInsets)) {
             content()
         }
         Column(
-            modifier = Modifier.fillMaxWidth().background(colors.surface),
+            modifier = Modifier.fillMaxWidth().background(navColor),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             HorizontalDivider(color = colors.outlineVariant)
             NavigationBar(
                 modifier = Modifier.widthIn(max = 576.dp).fillMaxWidth(),
-                containerColor = colors.surface,
+                containerColor = navColor,
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
             ) {
                 JournalTab.entries.forEach { tab ->
+                    val selected = selectedTab == tab
                     val (label, icon) = when (tab) {
                         JournalTab.DASHBOARD -> R.string.nav_dashboard to R.drawable.ic_journal_dashboard
                         JournalTab.CALENDAR -> R.string.nav_calendar to R.drawable.ic_journal_calendar
                         JournalTab.JOURNAL -> R.string.nav_journal to R.drawable.ic_journal_book
                     }
                     NavigationBarItem(
-                        selected = selectedTab == tab,
+                        selected = selected,
                         onClick = { onSelectTab(tab) },
                         enabled = navigationEnabled,
                         icon = { Icon(painterResource(icon), contentDescription = null) },
-                        label = { Text(stringResource(label), textAlign = TextAlign.Center) },
+                        label = {
+                            Text(
+                                text = stringResource(label),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                textAlign = TextAlign.Center,
+                            )
+                        },
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = colors.primaryContainer,
                             selectedIconColor = colors.onPrimaryContainer,
-                            selectedTextColor = colors.onSurface,
+                            selectedTextColor = colors.primary,
                             unselectedIconColor = colors.onSurfaceVariant,
                             unselectedTextColor = colors.onSurfaceVariant,
                         ),

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -28,7 +29,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -42,10 +45,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tradelogfa.R
 import com.tradelogfa.presentation.components.PeriodStepper
+import com.tradelogfa.presentation.components.TradeHeading
+import com.tradelogfa.presentation.components.TradePanel
 import com.tradelogfa.presentation.theme.scoreColor
 import com.tradelogfa.presentation.theme.scoreStyle
 import com.tradelogfa.presentation.theme.tradeLogSemanticColors
@@ -142,11 +149,7 @@ private fun CalendarHeading(onGoToToday: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.calendar_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.semantics { heading() },
-            )
+            TradeHeading(stringResource(R.string.calendar_title), MaterialTheme.typography.headlineLarge)
             Text(
                 text = stringResource(R.string.calendar_subtitle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -172,15 +175,7 @@ private fun MonthSummaryCard(
 ) {
     val displayedMonth = formatGregorianMonth(state.selectedMonth)
     val chooseMonthLabel = stringResource(R.string.calendar_choose_month_year)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-        border = CardDefaults.outlinedCardBorder(),
-    ) {
+    TradePanel(shape = MaterialTheme.shapes.large) {
         Column(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -201,17 +196,15 @@ private fun MonthSummaryCard(
                         },
                     shape = MaterialTheme.shapes.small,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = displayedMonth,
-                            style = MaterialTheme.typography.titleLarge,
-                            textAlign = TextAlign.Center,
-                        )
-                        Text(
-                            text = "$chooseMonthLabel ▾",
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                        )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(displayedMonth, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                            Text(chooseMonthLabel, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                        }
+                        Icon(painterResource(R.drawable.ic_dashboard_filter_expand), null, Modifier.size(16.dp))
                     }
                 }
             }
@@ -242,7 +235,7 @@ private fun MonthSummaryCard(
                         text = formatScore(state.monthlyScore),
                         modifier = Modifier.weight(1f, fill = false),
                         color = scoreColor(state.monthlyScore),
-                        style = MaterialTheme.typography.titleLarge.scoreStyle(),
+                        style = MaterialTheme.typography.headlineSmall.scoreStyle(),
                     )
                 }
             }
@@ -284,23 +277,21 @@ private fun CalendarStatus(state: CalendarUiState, onRetry: () -> Unit) {
 
 @Composable
 private fun WeekdayHeader() {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        saturdayFirstWeekDays.forEach { dayOfWeek ->
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 32.dp)
-                    .semantics {
-                        contentDescription = fullPersianWeekdayName(dayOfWeek)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = shortPersianWeekdayName(dayOfWeek),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                )
+    TradePanel(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.small) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(GridColumnSpacing)) {
+            saturdayFirstWeekDays.forEach { dayOfWeek ->
+                Box(
+                    modifier = Modifier.weight(1f).heightIn(min = 36.dp)
+                        .semantics { contentDescription = fullPersianWeekdayName(dayOfWeek) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = shortPersianWeekdayName(dayOfWeek),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
             }
         }
     }
@@ -316,12 +307,17 @@ private fun CalendarMonthGrid(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Retain the seven Gregorian columns and 48 dp targets on unusually narrow screens.
-        val gridWidth = maxOf(maxWidth, 336.dp)
+        val columns = saturdayFirstWeekDays.size
+        val gridWidth = maxOf(maxWidth, 48.dp * columns + GridColumnSpacing * (columns - 1))
         val scroll = if (maxWidth < gridWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
-        Column(modifier = scroll.width(gridWidth), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val monthLoaded = !state.isLoading && state.errorMessage == null
+        Column(modifier = scroll.width(gridWidth), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             WeekdayHeader()
             weeks.forEach { week ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(GridColumnSpacing),
+                ) {
                     week.forEach { date ->
                         val cell = Modifier.weight(1f).fillMaxHeight().heightIn(min = 68.dp)
                         if (date == null) {
@@ -330,8 +326,8 @@ private fun CalendarMonthGrid(
                             CalendarDayCell(
                                 date = date,
                                 jalaliDate = jalaliDates[date],
-                                summary = state.daySummaries[date],
-                                isMonthLoaded = !state.isLoading && state.errorMessage == null,
+                                summary = if (monthLoaded) state.daySummaries[date] else null,
+                                isMonthLoaded = monthLoaded,
                                 isSelected = state.selectedDate == date,
                                 isToday = today == date,
                                 onClick = { onSelectDay(date) },
@@ -356,7 +352,7 @@ private fun CalendarDayCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = dayPalette(summary)
+    val colors = MaterialTheme.colorScheme
     val description = dayContentDescription(date, jalaliDate, summary, isMonthLoaded, isToday)
 
     Surface(
@@ -364,24 +360,26 @@ private fun CalendarDayCell(
         modifier = modifier
             .semantics(mergeDescendants = true) {
                 contentDescription = description
+                role = Role.Button
                 selected = isSelected
             },
         shape = MaterialTheme.shapes.extraSmall,
-        color = palette.containerColor,
-        contentColor = palette.contentColor,
+        color = if (isSelected) colors.primaryContainer else colors.surface,
+        contentColor = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
         border = BorderStroke(
             width = if (isSelected) 2.dp else 1.dp,
-            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+            color = if (isSelected) colors.primary else colors.outlineVariant,
         ),
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 2.dp, vertical = 4.dp),
+                .clearAndSetSemantics {}
+                .padding(horizontal = 2.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             val marker = if (isToday) {
-                Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                Modifier.background(colors.primary, CircleShape)
             } else {
                 Modifier
             }
@@ -389,7 +387,7 @@ private fun CalendarDayCell(
                 text = date.dayOfMonth.toString(),
                 modifier = marker.padding(horizontal = 4.dp),
                 style = MaterialTheme.typography.titleMedium.scoreStyle(),
-                color = if (isToday) MaterialTheme.colorScheme.onPrimaryContainer else palette.contentColor,
+                color = if (isToday) colors.onPrimary else LocalContentColor.current,
             )
             if (jalaliDate != null) {
                 Text(
@@ -399,13 +397,7 @@ private fun CalendarDayCell(
                 )
             }
             if (summary != null) {
-                Text(
-                    text = formatScore(summary.score),
-                    color = palette.scoreColor,
-                    style = MaterialTheme.typography.labelMedium.scoreStyle(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                CalendarDayScore(summary.score)
             }
         }
     }
@@ -420,22 +412,12 @@ private fun SelectedDaySummary(
 ) {
     val summary = state.daySummaries[date]
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
-    ) {
+    TradePanel {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = stringResource(R.string.selected_day_title),
-                style = MaterialTheme.typography.labelMedium,
-            )
+            TradeHeading(stringResource(R.string.selected_day_title))
             Text(formatGregorianDate(date), style = MaterialTheme.typography.titleSmall)
             if (jalaliDate != null) {
                 Text(formatJalaliDate(jalaliDate), style = MaterialTheme.typography.bodySmall)
@@ -444,11 +426,23 @@ private fun SelectedDaySummary(
                 if (summary == null) {
                     Text(stringResource(R.string.selected_day_no_trades), style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text(
-                        text = stringResource(R.string.calendar_day_score_description, summary.tradeCount, formatScore(summary.score)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = scoreColor(summary.score),
-                    )
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.day_score), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                stringResource(R.string.trade_count_format, summary.tradeCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            formatScore(summary.score),
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.titleLarge.scoreStyle(),
+                            color = scoreColor(summary.score),
+                        )
+                    }
                 }
             }
             TextButton(onClick = onOpenDay, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
@@ -459,32 +453,22 @@ private fun SelectedDaySummary(
 }
 
 @Composable
-private fun dayPalette(summary: CalendarDaySummary?): DayPalette = with(MaterialTheme.tradeLogSemanticColors) {
-    when {
-        summary == null -> DayPalette(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            scoreColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        summary.score > 0L -> DayPalette(
-            containerColor = positiveContainer,
-            contentColor = onPositiveContainer,
-            scoreColor = onPositiveContainer,
-        )
-
-        summary.score < 0L -> DayPalette(
-            containerColor = negativeContainer,
-            contentColor = onNegativeContainer,
-            scoreColor = onNegativeContainer,
-        )
-
-        else -> DayPalette(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            scoreColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
+private fun CalendarDayScore(score: Long) {
+    val scores = MaterialTheme.tradeLogSemanticColors
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when {
+        score > 0L -> scores.positiveContainer to scores.onPositiveContainer
+        score < 0L -> scores.negativeContainer to scores.onNegativeContainer
+        else -> colors.secondaryContainer to colors.onSecondaryContainer
     }
+    Text(
+        text = formatScore(score),
+        modifier = Modifier.background(container, MaterialTheme.shapes.extraSmall).padding(horizontal = 3.dp),
+        color = content,
+        style = MaterialTheme.typography.labelMedium.scoreStyle(),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -528,8 +512,4 @@ private fun fullPersianWeekdayName(dayOfWeek: DayOfWeek): String = when (dayOfWe
     DayOfWeek.FRIDAY -> "جمعه"
 }
 
-private data class DayPalette(
-    val containerColor: Color,
-    val contentColor: Color,
-    val scoreColor: Color,
-)
+private val GridColumnSpacing = 1.dp

@@ -1,6 +1,27 @@
 # TradeLog FA — Verified project status / handoff
 
-> **Last updated:** 2026-12-02 after M87 JVM tests, a Debug build, and Android test compilation. Recheck Git and source before editing.
+> **Last updated:** 2026-12-03 after M90 JVM tests, a Debug build, and Android test compilation. Recheck Git and source before editing.
+
+## Verified working tree — M90
+- The existing app displays **KIANEX** in Android and on the account and local-lock screens. The dashboard uses the supplied symbol and wordmark with “TRADING INTELLIGENCE” and “MASTER YOUR TRADING DNA”. The shared theme uses black, deep navy, and gold, with a light variant and unchanged semantic score colors.
+- The adaptive launcher icon and native launch screen use the gold symbol only. The symbol and wordmark were checked pixel-for-pixel against the supplied image. The Debug APK reports `KIANEX` with the existing application ID `com.tradelogfa` and includes launch-screen resources for API 26–30 and API 31+.
+- **Scope:** Manifest, `MainActivity.kt`, dashboard and account headers, shared theme, and UI resources. Room v1/v2 schemas still match their pre-M90 SHA-256 hashes. Persistence, PIN, Firebase, scoring, journal, and analytics logic are unchanged.
+- **Verification (`--offline`):** `:app:testDebugUnitTest` passed 187 tests across 30 suites (0 failures, errors, or skips); `:app:assembleDebug` and `:app:compileDebugAndroidTestKotlin` succeeded. No APK installation, Android test execution, or visual review on a device.
+- **Git:** `main` at `849d5e3`; changes remain uncommitted and nothing is staged.
+
+## Verified working tree — M89
+- The existing Persian RTL app has a refined dashboard with cumulative برآیند, summary cards and collapsible M88 filters. The calendar has signed day scores and an updated Gregorian month/year picker. The journal has tappable trade rows, an edit/delete menu, clearer form sections and uncropped image previews. Bottom navigation and both system color modes remain available.
+- **Scope:** `presentation/{dashboard,calendar,journal,theme,components}/`, `app/routing/JournalFrame.kt`, UI resources, and `PerformanceScoreScaleTest.kt`. Both Room schema files match the checkpoint byte for byte; persistence, PIN, Firebase, scoring, date logic, and M88 filter logic are unchanged.
+- **Checkpoint:** Verified 162 pre-existing source files, including uncommitted M88 work, at `%LOCALAPPDATA%\TradeLogFA\SourceBackups\pre-M89-20261202-234814-b8894a5c`. This is a source backup.
+- **Verification (`--offline`):** `:app:testDebugUnitTest` passed 187 tests in 30 suites (4 new, 0 failures/errors/skips). `:app:assembleDebug` and `:app:compileDebugAndroidTestKotlin` succeeded. No APK installation, Android test execution, or visual review on the Galaxy A51.
+- **Git:** `main` at `849d5e3`; M88 and M89 remain uncommitted and nothing is staged.
+
+## Verified working tree — M88
+- The Persian RTL Compose dashboard has symbol search, session, direction, timeframe, and all eight M86 setup filters. They default to All, combine with AND, and reset without changing the analytics period. Symbol and timeframe choices come from the current journal. Old trades are included unless they lack a field selected by a filter; an unspecified session is not Other.
+- The four M87 sections still use one set of actual trades within the selected period, now filtered by metadata first. Recent journal shortcuts also honor metadata filters and still span periods. TP/SL counts, win-rate denominator, and checked Long scoring are unchanged.
+- **Scope:** `domain/scoring/DashboardFilters.kt`, `presentation/dashboard/`, dashboard callbacks in `app/routing/TradeLogRoot.kt`, Dashboard resources, and focused JVM tests. Room v1 and v2 schema hashes are unchanged. No new migration, dependencies, or changes to PIN, Journal CRUD, or Firebase.
+- **Verification (`--offline`):** `:app:testDebugUnitTest` passed 183 tests across 29 suites (6 new tests; 0 failures/errors/skips); `:app:assembleDebug` succeeded. No APK install, Android test execution, or device review. Verify picker/keyboard behavior, narrow RTL and large fonts, and TalkBack on device.
+- **Git:** M88 is uncommitted on `main` at `849d5e3`; pre-existing untracked files were left in place. Nothing was staged, reset, committed, or pushed.
 
 ## Verified working tree — M87
 - The Persian RTL dashboard uses the existing journal-scoped Room feed. The cumulative chart, TP/SL count ratio, M86 setup performance, and summary all use the same selected period. Daily points follow saved IDs; weekly uses Saturday–Friday and monthly uses Gregorian days; the three-month view shows the current Gregorian month and two previous months, grouped by month.

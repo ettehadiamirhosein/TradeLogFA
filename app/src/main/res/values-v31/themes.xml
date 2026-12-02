@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TradeLogFA.Starting" parent="Theme.TradeLogFA.Starting.Base">
+        <item name="android:windowBackground">@color/kianex_black</item>
+        <item name="android:windowSplashScreenBackground">@color/kianex_black</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kianex_symbol</item>
+    </style>
+</resources>

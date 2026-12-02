@@ -2,12 +2,15 @@ package com.tradelogfa.presentation.journal
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,8 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,9 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -41,6 +47,8 @@ import com.tradelogfa.R
 import com.tradelogfa.domain.model.TradeId
 import com.tradelogfa.domain.model.TradeImageId
 import com.tradelogfa.domain.repository.TradeImageSource
+import com.tradelogfa.presentation.components.TradeHeading
+import com.tradelogfa.presentation.components.TradePanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,30 +65,56 @@ internal fun JournalPhotoGallery(
     onRemove: ((DraftPhoto) -> Unit)? = null,
 ) {
     var preview by remember { mutableStateOf<DraftPhoto?>(null) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        photos.forEachIndexed { index, photo ->
-            key(photo) {
-                val label = stringResource(R.string.trade_photo_number, index + 1)
-                Column(Modifier.width(140.dp)) {
-                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
-                        PhotoImage(
-                            photo, tradeId, loadImage, label, maxEdge = 360,
-                            modifier = Modifier.fillMaxWidth().size(140.dp, 104.dp).clickable(
-                                enabled = enabled,
-                                onClickLabel = stringResource(R.string.trade_photo_open),
-                                onClick = { preview = photo },
-                            ),
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                    if (onRemove != null) {
-                        val removeLabel = stringResource(R.string.trade_photo_remove_number, index + 1)
-                        TextButton(
-                            onClick = { onRemove(photo) },
-                            enabled = enabled,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .semantics { contentDescription = removeLabel },
-                        ) { Text(stringResource(R.string.trade_photo_remove)) }
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val gap = 8.dp
+        val density = LocalDensity.current
+        val twoColumns = maxWidth >= 248.dp && density.fontScale < 1.5f
+        val thumbnailWidth = if (twoColumns) {
+            val availableWidth = with(density) { ((constraints.maxWidth - gap.roundToPx()) / 2).toDp() }
+            minOf(availableWidth, 208.dp)
+        } else {
+            minOf(maxWidth, 220.dp)
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalArrangement = Arrangement.spacedBy(gap),
+            maxItemsInEachRow = if (twoColumns) 2 else 1,
+        ) {
+            photos.forEachIndexed { index, photo ->
+                key(photo) {
+                    val label = stringResource(R.string.trade_photo_number, index + 1)
+                    TradePanel(modifier = Modifier.width(thumbnailWidth), shape = MaterialTheme.shapes.small) {
+                        Column {
+                            Column(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(
+                                    enabled = enabled,
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(R.string.trade_photo_open),
+                                    onClick = { preview = photo },
+                                ),
+                            ) {
+                                PhotoImage(
+                                    photo, tradeId, loadImage, label = null, maxEdge = 480,
+                                    modifier = Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(colors.surfaceDim),
+                                )
+                                Text(
+                                    label,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                            if (onRemove != null) {
+                                val removeLabel = stringResource(R.string.trade_photo_remove_number, index + 1)
+                                HorizontalDivider(color = colors.outlineVariant)
+                                TextButton(
+                                    onClick = { onRemove(photo) },
+                                    enabled = enabled,
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .semantics { contentDescription = removeLabel },
+                                ) { Text(stringResource(R.string.trade_photo_remove)) }
+                            }
+                        }
                     }
                 }
             }
@@ -90,16 +124,18 @@ internal fun JournalPhotoGallery(
     if (previewIndex >= 0 && preview != null) {
         val label = stringResource(R.string.trade_photo_number, previewIndex + 1)
         JournalTradeModal(onClose = { preview = null }) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(16.dp).semantics { heading() },
-            )
-            PhotoImage(
-                photos[previewIndex], tradeId, loadImage, label, maxEdge = 1920,
+            Column(Modifier.padding(16.dp)) {
+                TradeHeading(label, MaterialTheme.typography.headlineSmall)
+            }
+            TradePanel(
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
-                contentScale = ContentScale.Fit,
-            )
+                color = colors.surfaceDim,
+            ) {
+                PhotoImage(
+                    photos[previewIndex], tradeId, loadImage, label, maxEdge = 1920,
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
+                )
+            }
             TextButton(
                 onClick = { preview = null },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -113,10 +149,9 @@ private fun PhotoImage(
     photo: DraftPhoto,
     tradeId: TradeId?,
     loadImage: JournalImageLoader,
-    label: String,
+    label: String?,
     maxEdge: Int,
     modifier: Modifier,
-    contentScale: ContentScale,
 ) = key(photo, tradeId, maxEdge) {
     val rendered by produceState<PhotoRender>(PhotoRender.Loading, loadImage) {
         val bitmap = try {
@@ -136,13 +171,13 @@ private fun PhotoImage(
             PhotoRender.Loading -> CircularProgressIndicator(Modifier.size(24.dp))
             PhotoRender.Failed -> Text(
                 stringResource(R.string.trade_photo_unreadable),
-                modifier = Modifier.padding(8.dp),
+                modifier = Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
             )
             is PhotoRender.Ready -> Image(
                 result.bitmap, contentDescription = label,
-                modifier = Modifier.fillMaxSize(), contentScale = contentScale,
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,
             )
         }
     }

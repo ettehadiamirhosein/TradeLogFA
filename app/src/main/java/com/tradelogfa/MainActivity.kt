@@ -17,6 +17,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_TradeLogFA)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {

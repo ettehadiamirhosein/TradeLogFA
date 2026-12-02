@@ -19,25 +19,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * TradeLog FA premium dark fintech theme (M85).
+ * KIANEX dark and light fintech themes.
  *
  * Centralised semantic tokens; no per-screen hardcoded hex. Persian RTL is applied by the host.
  * Scores are NOT monetary profit/loss; positive/negative tokens reflect score sign only.
  */
 object TradeLogColors {
-    // Base palette (dark fintech).
-    val Background = Color(0xFF0B1220)
-    val Surface = Color(0xFF121D30)
-    val SurfaceVariant = Color(0xFF1B2A44)
-    val SurfaceElevated = Color(0xFF223454)
+    // Deep navy surfaces.
+    val Background = Color(0xFF0B101A)
+    val Surface = Color(0xFF111824)
+    val SurfaceVariant = Color(0xFF192436)
+    val SurfaceElevated = Color(0xFF222E41)
     val OnSurface = Color(0xFFF3F6FC)
     val OnSurfaceVariant = Color(0xFFA9B8CD)
 
-    // Accent.
-    val Primary = Color(0xFF48D1C0)
-    val OnPrimary = Color(0xFF00231F)
-    val PrimaryContainer = Color(0xFF0F3D38)
-    val OnPrimaryContainer = Color(0xFFB3F2E6)
+    // Gold sampled from the supplied KIANEX artwork.
+    val Primary = Color(0xFFC9A96E)
+    val OnPrimary = Color(0xFF1B1308)
+    val PrimaryContainer = Color(0xFF352817)
+    val OnPrimaryContainer = Color(0xFFE8CC91)
 
     // Semantic score colors (not money).
     val Positive = Color(0xFF47D7A0)
@@ -50,7 +50,7 @@ object TradeLogColors {
 
     // Structure.
     val Outline = Color(0xFF657895) // Control outlines; subtle dividers use the variant.
-    val OutlineVariant = Color(0xFF26354D)
+    val OutlineVariant = Color(0xFF293445)
     val Scrim = Color(0xCC000000)
 }
 
@@ -76,6 +76,12 @@ val TradeLogShapes = Shapes(
 )
 
 private val TradeLogTypography = Typography(
+    displayMedium = TextStyle(
+        fontWeight = FontWeight.Bold,
+        fontSize = 36.sp,
+        lineHeight = 44.sp,
+        letterSpacing = 0.sp,
+    ),
     displaySmall = TextStyle(
         fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
@@ -166,7 +172,7 @@ private val TradeLogDarkColors = darkColorScheme(
     secondaryContainer = TradeLogColors.SurfaceElevated,
     onSecondaryContainer = TradeLogColors.OnSurface,
     tertiary = TradeLogColors.Positive,
-    onTertiary = TradeLogColors.OnPrimary,
+    onTertiary = TradeLogColors.Background,
     background = TradeLogColors.Background,
     onBackground = TradeLogColors.OnSurface,
     surface = TradeLogColors.Surface,
@@ -185,7 +191,7 @@ private val TradeLogDarkColors = darkColorScheme(
     inverseOnSurface = TradeLogColors.Background,
     inversePrimary = TradeLogColors.PrimaryContainer,
     error = TradeLogColors.Negative,
-    onError = TradeLogColors.OnPrimary,
+    onError = TradeLogColors.Background,
     errorContainer = TradeLogColors.NegativeContainer,
     onErrorContainer = TradeLogColors.OnNegativeContainer,
     outline = TradeLogColors.Outline,
@@ -204,7 +210,7 @@ private val TradeLogLightScores = TradeLogSemanticColors(
 )
 
 private val LightText = Color(0xFF122033)
-private val LightPrimary = Color(0xFF007F75)
+private val LightPrimary = Color(0xFF76541E)
 private val LightSurface = Color(0xFFFFFFFF)
 private val LightSurfaceVariant = Color(0xFFEAF0F8)
 private val TradeLogLightColors = lightColorScheme(
@@ -223,8 +229,8 @@ private val TradeLogLightColors = lightColorScheme(
     onSurfaceVariant = TradeLogLightScores.neutral,
     primary = LightPrimary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8F3EE),
-    onPrimaryContainer = Color(0xFF084D44),
+    primaryContainer = Color(0xFFF3E7CF),
+    onPrimaryContainer = Color(0xFF513910),
     secondary = TradeLogLightScores.neutral,
     onSecondary = Color.White,
     secondaryContainer = LightSurfaceVariant,
@@ -235,6 +241,7 @@ private val TradeLogLightColors = lightColorScheme(
     onError = Color.White,
     errorContainer = TradeLogLightScores.negativeContainer,
     onErrorContainer = TradeLogLightScores.onNegativeContainer,
+    surfaceTint = LightPrimary,
     outline = Color(0xFF66778E),
     outlineVariant = Color(0xFFDFE5EF),
     inverseSurface = TradeLogColors.Surface,

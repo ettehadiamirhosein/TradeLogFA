@@ -1,5 +1,6 @@
 package com.tradelogfa.presentation.auth
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -145,17 +148,10 @@ private fun AuthBrandHeader() {
     ) {
         Surface(
             modifier = Modifier.size(64.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shape = MaterialTheme.shapes.large,
+            color = colorResource(R.color.kianex_black),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = "TL",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Black,
-                )
-            }
+            Image(painterResource(R.drawable.kianex_symbol), contentDescription = null)
         }
         Text(
             text = stringResource(R.string.app_name),

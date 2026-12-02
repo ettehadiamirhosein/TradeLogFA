@@ -2,7 +2,9 @@
 <resources>
     <string name="local_journal_locked_title">ژورنال قفل است</string>
     <string name="local_journal_locked_message">قفل محلی آماده نیست. برنامه را ببندید و دوباره باز کنید.</string>
-    <string name="app_name">TradeLog FA</string>
+    <string name="app_name" translatable="false">KIANEX</string>
+    <string name="kianex_descriptor" translatable="false">TRADING INTELLIGENCE</string>
+    <string name="kianex_tagline" translatable="false">MASTER YOUR TRADING DNA</string>
     <string name="action_retry">تلاش دوباره</string>
     <string name="journal_title">دفتر معاملات</string>
     <string name="milestone_summary">زیرساخت محاسبهٔ برآیند معاملات آمادهٔ توسعه است.</string>
@@ -12,7 +14,8 @@
     <string name="next_month">ماه بعد</string>
     <string name="calendar_choose_month_year">انتخاب ماه و سال</string>
     <string name="calendar_month_year_picker_title">انتخاب ماه و سال</string>
-    <string name="calendar_year_label">سال</string>
+    <string name="calendar_year_label">سال میلادی</string>
+    <string name="calendar_gregorian_months">ماه‌های میلادی</string>
     <string name="calendar_year_invalid">سال معتبر وارد کنید.</string>
     <string name="calendar_picker_confirm">تأیید</string>
     <string name="calendar_picker_cancel">انصراف</string>
@@ -27,7 +30,7 @@
     <string name="selected_day_no_trades">برای این روز معامله‌ای ثبت نشده است.</string>
     <string name="trade_count_format">%1$d معامله ثبت‌شده</string>
     <string name="day_score">برآیند روز</string>
-    <string name="calendar_date_legend">هر روز با دو تاریخ نمایش داده می‌شود. برای باز کردن ژورنال، روی روز بزنید.</string>
+    <string name="calendar_date_legend">تاریخ میلادی، تاریخ خورشیدی و برآیند روز. برای دیدن ژورنال روی روز بزنید.</string>
     <string name="calendar_no_trades">بدون معامله</string>
     <string name="calendar_day_score_description">%1$d معامله، برآیند \u2066%2$s\u2069</string>
     <string name="calendar_open_selected_day">باز کردن ژورنال</string>
@@ -38,7 +41,10 @@
     <string name="journal_loading">در حال بارگذاری معاملات روز…</string>
     <string name="journal_load_error">بارگذاری معاملات این روز ناموفق بود</string>
     <string name="journal_empty">هنوز معامله‌ای برای این روز ثبت نشده است.</string>
-    <string name="journal_trades_title">نتایج نهایی ثبت‌شده</string>
+    <string name="journal_trades_title">معاملات ثبت‌شده</string>
+    <string name="journal_trade_row_title">معاملهٔ %1$d</string>
+    <string name="journal_trade_row_actions">عملیات معاملهٔ %1$d</string>
+    <string name="journal_trade_image_count">%1$d تصویر</string>
     <string name="journal_new_trade_title">ثبت نتیجه نهایی معامله</string>
     <string name="journal_edit_trade_title">ویرایش معامله</string>
     <string name="journal_result_type">نتیجهٔ نهایی</string>
@@ -172,7 +178,7 @@
     <string name="auth_notice_reset_sent">اگر حسابی با این ایمیل وجود داشته باشد، پیام بازیابی ارسال شده است.</string>
     <string name="auth_notice_verification_sent">پیام تأیید ایمیل ارسال شد.</string>
     <string name="auth_notice_verification_pending">ایمیل هنوز تأیید نشده است.</string>
-    <string name="app_lock_brand">قفل محلی TradeLog FA</string>
+    <string name="app_lock_brand">قفل محلی KIANEX</string>
     <string name="app_lock_setup_title">ساخت پین برنامه</string>
     <string name="app_lock_setup_subtitle">یک پین ۶ تا ۱۲ رقمی انتخاب کنید که با گذرواژه حساب متفاوت باشد.</string>
     <string name="app_lock_unlock_title">باز کردن برنامه</string>
@@ -189,7 +195,7 @@
     <string name="app_lock_unlock_action">باز کردن با پین</string>
     <string name="app_lock_biometric_action">باز کردن با اثر انگشت یا زیست‌سنجی</string>
     <string name="app_lock_biometric_title">تأیید هویت</string>
-    <string name="app_lock_biometric_subtitle">برای باز کردن TradeLog FA از زیست‌سنجی دستگاه استفاده کنید.</string>
+    <string name="app_lock_biometric_subtitle">برای باز کردن KIANEX از زیست‌سنجی دستگاه استفاده کنید.</string>
     <string name="app_lock_use_pin">استفاده از پین</string>
     <string name="app_lock_forgot_pin">پین را فراموش کرده‌اید؟</string>
     <string name="app_lock_cancel">انصراف</string>
@@ -252,7 +258,7 @@
     <string name="dashboard_performance_by_trade">برآیند پس از هر معامله، به ترتیب ثبت</string>
     <string name="dashboard_performance_by_day">برآیند در پایان هر روز</string>
     <string name="dashboard_performance_by_month">برآیند در پایان هر ماه</string>
-    <string name="dashboard_performance_empty">در این بازه معامله‌ای ثبت نشده است.</string>
+    <string name="dashboard_performance_empty">معامله‌ای برای نمایش در این بازه نیست.</string>
     <string name="dashboard_performance_high">بیشینه: \u2066%1$s\u2069</string>
     <string name="dashboard_performance_low">کمینه: \u2066%1$s\u2069</string>
     <string name="dashboard_performance_start">شروع</string>
@@ -262,14 +268,32 @@
     <string name="dashboard_analytics_trade_count">%1$d معامله</string>
     <string name="dashboard_ratio_title">نسبت TP به SL</string>
     <string name="dashboard_ratio_count_basis">بر اساس تعداد معاملات، نه سطح نتیجه</string>
-    <string name="dashboard_ratio_empty">در این بازه هیچ TP یا SL ثبت نشده است.</string>
+    <string name="dashboard_ratio_empty">بین معاملات نمایش‌داده‌شده، هیچ TP یا SL نیست.</string>
     <string name="dashboard_setup_performance_title">عملکرد ستاپ‌ها</string>
     <string name="dashboard_setup_chart_basis">برآیند هر ستاپ؛ معاملهٔ چندستاپه در هر ستاپ خودش دیده می‌شود.</string>
-    <string name="dashboard_setups_empty">در این بازه هیچ ستاپی روی معاملات ثبت نشده است.</string>
+    <string name="dashboard_setups_empty">برای معاملات نمایش‌داده‌شده هیچ ستاپی ثبت نشده است.</string>
     <string name="dashboard_summary_title">خلاصهٔ بازه</string>
     <string name="dashboard_win_rate">نرخ برد</string>
     <string name="dashboard_win_rate_value">%1$.1f٪</string>
     <string name="dashboard_win_rate_note">سر‌به‌سر و بستن دستی در نرخ برد محاسبه نمی‌شوند.</string>
+    <!-- M88: Dashboard trade filters -->
+    <string name="dashboard_filters_title">فیلترهای معاملات</string>
+    <string name="dashboard_filters_active">%1$d فیلتر فعال</string>
+    <string name="dashboard_filters_all_trades">همهٔ معاملات</string>
+    <string name="dashboard_filters_expanded">باز</string>
+    <string name="dashboard_filters_collapsed">بسته</string>
+    <string name="dashboard_filters_reset">بازنشانی فیلترها</string>
+    <string name="dashboard_filter_all">همه</string>
+    <string name="dashboard_filter_close">بستن</string>
+    <string name="dashboard_filter_symbol_search">جست‌وجوی نماد</string>
+    <string name="dashboard_filter_symbols_empty">نمادی در ژورنال ثبت نشده است.</string>
+    <string name="dashboard_filter_symbol_not_found">نمادی با این عبارت پیدا نشد.</string>
+    <string name="dashboard_filter_timeframes_empty">تایم‌فریمی در ژورنال ثبت نشده است.</string>
+    <string name="dashboard_filter_session">سشن معاملاتی</string>
+    <string name="dashboard_filter_direction">جهت معامله</string>
+    <string name="dashboard_filter_timeframe">تایم‌فریم</string>
+    <string name="dashboard_filter_setup">ستاپ معاملاتی</string>
+    <string name="dashboard_filters_no_matches">در این بازه معامله‌ای با این فیلترها پیدا نشد. فیلترها را تغییر دهید یا بازنشانی کنید.</string>
     <string name="nav_dashboard">داشبورد</string>
     <string name="nav_back_to_dashboard">بازگشت به داشبورد</string>
     <string name="nav_calendar">تقویم</string>

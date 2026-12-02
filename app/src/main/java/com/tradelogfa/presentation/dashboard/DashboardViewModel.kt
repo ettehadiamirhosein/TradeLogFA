@@ -7,6 +7,8 @@ import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.repository.TradeRepository
 import com.tradelogfa.domain.scoring.DashboardAnalytics
 import com.tradelogfa.domain.scoring.DashboardAnalyticsCalculator
+import com.tradelogfa.domain.scoring.DashboardFilterOptions
+import com.tradelogfa.domain.scoring.DashboardFilters
 import com.tradelogfa.domain.scoring.DashboardPeriod
 import com.tradelogfa.domain.scoring.DashboardStats
 import com.tradelogfa.domain.scoring.DashboardStatsCalculator
@@ -36,6 +38,8 @@ data class DashboardUiState(
     val today: LocalDate = LocalDate.now(),
     val period: DashboardPeriod = DashboardPeriod.DAILY,
     val analytics: DashboardAnalytics? = null,
+    val filters: DashboardFilters = DashboardFilters(),
+    val filterOptions: DashboardFilterOptions = DashboardFilterOptions(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -45,39 +49,51 @@ class DashboardViewModel(
     private val scoringDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val request = MutableStateFlow(DashboardRequest(todayProvider()))
-    private val selectedPeriod = MutableStateFlow(DashboardPeriod.DAILY)
+    private val selection = MutableStateFlow(DashboardSelection())
 
     val uiState: StateFlow<DashboardUiState> = request.flatMapLatest { (today) ->
         flow<DashboardSnapshot?> {
             emit(null)
             tradeRepository.observeTrades().collect { trades ->
-                val stats = withContext(scoringDispatcher) {
-                    DashboardStatsCalculator.calculate(trades.map(SavedTrade::trade), today)
-                }
-                emit(DashboardSnapshot(trades, stats))
+                val options = withContext(scoringDispatcher) { DashboardFilterOptions.from(trades) }
+                emit(DashboardSnapshot(trades, options))
             }
-        }.combine(selectedPeriod, ::Pair).mapLatest { (snapshot, period) ->
-            val analytics = snapshot?.let {
-                withContext(scoringDispatcher) { DashboardAnalyticsCalculator.calculate(it.trades, period, today) }
+        }.combine(selection, ::Pair).mapLatest { (snapshot, selected) ->
+            val state = DashboardUiState(today = today, period = selected.period, filters = selected.filters)
+            if (snapshot == null) state else withContext(scoringDispatcher) {
+                val filteredTrades = selected.filters.applyTo(snapshot.trades)
+                state.copy(
+                    // Recent journal shortcuts span dates independently of the analytics period.
+                    stats = DashboardStatsCalculator.calculate(filteredTrades.map(SavedTrade::trade), today),
+                    analytics = DashboardAnalyticsCalculator.calculate(filteredTrades, selected.period, today),
+                    filterOptions = snapshot.options,
+                    isLoading = false,
+                )
             }
-            DashboardUiState(
-                stats = snapshot?.stats,
-                isLoading = snapshot == null,
-                today = today,
-                period = period,
-                analytics = analytics,
-            )
         }.catch {
-            emitAll(selectedPeriod.map { period ->
-                DashboardUiState(isLoading = false, loadFailed = true, today = today, period = period)
+            emitAll(selection.map { selected ->
+                DashboardUiState(
+                    isLoading = false,
+                    loadFailed = true,
+                    today = today,
+                    period = selected.period,
+                    filters = selected.filters,
+                )
             })
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, DashboardUiState(today = request.value.today))
 
     fun selectPeriod(period: DashboardPeriod) {
         refreshToday()
-        selectedPeriod.value = period
+        selection.update { it.copy(period = period) }
     }
+
+    fun updateFilters(update: DashboardFilters.() -> DashboardFilters) {
+        refreshToday()
+        selection.update { it.copy(filters = it.filters.update()) }
+    }
+
+    fun resetFilters() = updateFilters { DashboardFilters() }
 
     fun refreshToday() {
         request.update { it.copy(today = todayProvider()) }
@@ -90,7 +106,12 @@ class DashboardViewModel(
 
 private data class DashboardRequest(val today: LocalDate, val attempt: Int = 0)
 
-private data class DashboardSnapshot(val trades: List<SavedTrade>, val stats: DashboardStats)
+private data class DashboardSelection(
+    val period: DashboardPeriod = DashboardPeriod.DAILY,
+    val filters: DashboardFilters = DashboardFilters(),
+)
+
+private data class DashboardSnapshot(val trades: List<SavedTrade>, val options: DashboardFilterOptions)
 
 class DashboardViewModelFactory(
     private val tradeRepository: TradeRepository,

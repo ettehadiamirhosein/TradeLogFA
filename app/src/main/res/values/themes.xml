@@ -1,11 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="tradelog_window_background">#F7F9FC</color>
+    <color name="kianex_black">#08090B</color>
+
     <style name="Theme.TradeLogFA" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">@color/tradelog_window_background</item>
         <item name="android:navigationBarColor">@color/tradelog_window_background</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowBackground">@color/tradelog_window_background</item>
+    </style>
+
+    <style name="Theme.TradeLogFA.Starting.Base" parent="Theme.TradeLogFA">
+        <item name="android:statusBarColor">@color/kianex_black</item>
+        <item name="android:navigationBarColor">@color/kianex_black</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+
+    <style name="Theme.TradeLogFA.Starting" parent="Theme.TradeLogFA.Starting.Base">
+        <item name="android:windowBackground">@drawable/kianex_splash_window</item>
     </style>
 </resources>

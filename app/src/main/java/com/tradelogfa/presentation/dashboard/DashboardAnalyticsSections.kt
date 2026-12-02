@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,7 +37,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -52,6 +50,8 @@ import com.tradelogfa.domain.scoring.DashboardSetupPerformance
 import com.tradelogfa.presentation.calendar.formatGregorianDate
 import com.tradelogfa.presentation.calendar.formatGregorianMonth
 import com.tradelogfa.presentation.calendar.formatScore
+import com.tradelogfa.presentation.components.TradeHeading
+import com.tradelogfa.presentation.components.TradePanel
 import com.tradelogfa.presentation.journal.label
 import com.tradelogfa.presentation.theme.scoreColor
 import com.tradelogfa.presentation.theme.scoreStyle
@@ -62,23 +62,30 @@ import kotlin.math.abs
 @Composable
 internal fun CumulativePerformanceCard(analytics: DashboardAnalytics, period: DashboardPeriod) {
     AnalyticsSection(R.string.dashboard_performance_title, emphasized = true) {
+        val range = analytics.range
+        if (range.start != range.endInclusive) {
+            Text(
+                text = stringResource(
+                    R.string.dashboard_period_range,
+                    formatGregorianDate(range.start),
+                    formatGregorianDate(range.endInclusive),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (analytics.summary.tradeCount == 0L) {
             AnalyticsNote(R.string.dashboard_performance_empty)
         } else {
             var showData by remember(period) { mutableStateOf(false) }
             val points = analytics.performance
-            val scale = remember(points) {
-                ScoreRange(
-                    low = minOf(0L, points.minOf { it.cumulativeScore }),
-                    high = maxOf(0L, points.maxOf { it.cumulativeScore }),
-                )
-            }
+            val scale = remember(points) { PerformanceScoreScale.from(points) }
             val score = analytics.summary.score
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = formatScore(score),
                     color = scoreColor(score),
-                    style = MaterialTheme.typography.displaySmall.scoreStyle(),
+                    style = MaterialTheme.typography.displayMedium.scoreStyle(),
                 )
                 AnalyticsNote(
                     when (period) {
@@ -109,20 +116,27 @@ internal fun CumulativePerformanceCard(analytics: DashboardAnalytics, period: Da
     }
 }
 
-private data class ScoreRange(val low: Long, val high: Long) {
+internal class PerformanceScoreScale private constructor(val low: Long, val high: Long) {
     fun heightFraction(score: Long): Float = if (low == high) 0.5f else {
         ((high.toDouble() - score.toDouble()) / (high.toDouble() - low.toDouble())).toFloat()
+    }
+
+    companion object {
+        fun from(points: List<DashboardPerformancePoint>): PerformanceScoreScale = PerformanceScoreScale(
+            low = points.minOfOrNull { it.cumulativeScore }?.coerceAtMost(0L) ?: 0L,
+            high = points.maxOfOrNull { it.cumulativeScore }?.coerceAtLeast(0L) ?: 0L,
+        )
     }
 }
 
 @Composable
-private fun PerformancePlot(points: List<DashboardPerformancePoint>, scale: ScoreRange) {
+private fun PerformancePlot(points: List<DashboardPerformancePoint>, scale: PerformanceScoreScale) {
     val colors = MaterialTheme.colorScheme
     Canvas(
-        Modifier.fillMaxWidth().height(148.dp)
-            .clip(MaterialTheme.shapes.small).background(colors.surface),
+        Modifier.fillMaxWidth().height(152.dp)
+            .clip(MaterialTheme.shapes.small).background(colors.surfaceDim),
     ) {
-        val inset = minOf(8.dp.toPx(), size.width / 2f, size.height / 2f)
+        val inset = minOf(12.dp.toPx(), size.width / 2f, size.height / 2f)
         val rtl = layoutDirection == LayoutDirection.Rtl
         val startX = if (rtl) size.width - inset else inset
         val endX = if (rtl) inset else size.width - inset
@@ -133,6 +147,19 @@ private fun PerformancePlot(points: List<DashboardPerformancePoint>, scale: Scor
             val y = inset + plotHeight * line / 2f
             drawLine(colors.outlineVariant, Offset(startX, y), Offset(endX, y), strokeWidth = 1.dp.toPx())
         }
+
+        val curve = Path().apply { moveTo(startX, baseline) }
+        val area = Path().apply { moveTo(startX, baseline) }
+        points.forEachIndexed { index, point ->
+            val x = startX + (endX - startX) * ((index + 1).toFloat() / points.size)
+            val y = inset + plotHeight * scale.heightFraction(point.cumulativeScore)
+            curve.lineTo(x, y)
+            area.lineTo(x, y)
+        }
+        area.lineTo(endX, baseline)
+        area.close()
+        drawPath(area, color = colors.primary.copy(alpha = 0.14f))
+
         drawLine(
             color = colors.outline,
             start = Offset(startX, baseline),
@@ -141,22 +168,14 @@ private fun PerformancePlot(points: List<DashboardPerformancePoint>, scale: Scor
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
         )
 
-        val curve = Path().apply { moveTo(startX, baseline) }
-        points.forEachIndexed { index, point ->
-            val x = startX + (endX - startX) * ((index + 1).toFloat() / points.size)
-            val y = inset + plotHeight * scale.heightFraction(point.cumulativeScore)
-            curve.lineTo(x, y)
-        }
         drawPath(
             path = curve,
             color = colors.primary,
             style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-        drawCircle(
-            color = colors.primary,
-            radius = 4.dp.toPx(),
-            center = Offset(endX, inset + plotHeight * scale.heightFraction(points.last().cumulativeScore)),
-        )
+        val lastPoint = Offset(endX, inset + plotHeight * scale.heightFraction(points.last().cumulativeScore))
+        drawCircle(color = colors.surfaceDim, radius = 6.dp.toPx(), center = lastPoint)
+        drawCircle(color = colors.primary, radius = 4.dp.toPx(), center = lastPoint)
     }
 }
 
@@ -178,6 +197,8 @@ private fun PerformanceDataDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.extraLarge,
         title = { Text(stringResource(R.string.dashboard_performance_data)) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
@@ -228,15 +249,17 @@ internal fun OutcomeRatioCard(summary: DashboardPeriodSummary) {
     val scores = MaterialTheme.tradeLogSemanticColors
     AnalyticsSection(R.string.dashboard_ratio_title) {
         AnalyticsNote(R.string.dashboard_ratio_count_basis)
-        Row(
-            Modifier.fillMaxWidth().height(10.dp)
-                .clip(MaterialTheme.shapes.extraSmall).background(MaterialTheme.colorScheme.surfaceVariant),
-        ) {
-            if (summary.takeProfitCount > 0L) {
-                Box(Modifier.weight(summary.takeProfitCount.toFloat()).fillMaxHeight().background(scores.positive))
-            }
-            if (summary.stopLossCount > 0L) {
-                Box(Modifier.weight(summary.stopLossCount.toFloat()).fillMaxHeight().background(scores.negative))
+        if (summary.winRate != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(12.dp).clip(MaterialTheme.shapes.extraSmall),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (summary.takeProfitCount > 0L) {
+                    Box(Modifier.weight(summary.takeProfitCount.toFloat()).fillMaxHeight().background(scores.positive))
+                }
+                if (summary.stopLossCount > 0L) {
+                    Box(Modifier.weight(summary.stopLossCount.toFloat()).fillMaxHeight().background(scores.negative))
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -255,7 +278,8 @@ internal fun SetupPerformanceCard(setups: List<DashboardSetupPerformance>) {
         } else {
             AnalyticsNote(R.string.dashboard_setup_chart_basis)
             val maxMagnitude = remember(setups) { setups.maxOf { abs(it.score.toDouble()) } }
-            setups.forEach { setup ->
+            setups.forEachIndexed { index, setup ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 SetupPerformanceRow(setup, maxMagnitude)
             }
         }
@@ -308,25 +332,40 @@ private fun SetupPerformanceRow(setup: DashboardSetupPerformance, maxMagnitude: 
 
 @Composable
 internal fun AnalyticsSummaryCard(summary: DashboardPeriodSummary) {
+    val colors = MaterialTheme.colorScheme
+    val scores = MaterialTheme.tradeLogSemanticColors
     AnalyticsSection(R.string.dashboard_summary_title) {
         val winRate = summary.winRate?.let { stringResource(R.string.dashboard_win_rate_value, it) }
             ?: stringResource(R.string.dashboard_no_trades_short)
-        val cells = listOf(
-            R.string.journal_trade_count to summary.tradeCount.toString(),
-            R.string.journal_tp to summary.takeProfitCount.toString(),
-            R.string.journal_sl to summary.stopLossCount.toString(),
-            R.string.trade_outcome_be to summary.breakEvenCount.toString(),
-            R.string.trade_outcome_mc to summary.manualCloseCount.toString(),
-            R.string.dashboard_win_rate to winRate,
-        )
-        cells.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pair.forEach { (label, value) -> AnalyticsMetric(label, value, Modifier.weight(1f)) }
+        Surface(color = colors.surfaceContainer, shape = MaterialTheme.shapes.small) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AnalyticsMetric(R.string.journal_trade_count, summary.tradeCount.toString(), Modifier.weight(1f))
+                AnalyticsMetric(R.string.dashboard_win_rate, winRate, Modifier.weight(1f))
             }
         }
         AnalyticsNote(R.string.dashboard_win_rate_note)
+        val cells = listOf(
+            Triple(R.string.journal_tp, summary.takeProfitCount, scores.positive),
+            Triple(R.string.journal_sl, summary.stopLossCount, scores.negative),
+            Triple(R.string.trade_outcome_be, summary.breakEvenCount, scores.neutral),
+            Triple(R.string.trade_outcome_mc, summary.manualCloseCount, scores.neutral),
+        )
+        cells.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                pair.forEach { (label, count, color) ->
+                    AnalyticsMetric(label, count.toString(), Modifier.weight(1f), color)
+                }
+            }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        AnalyticsMetric(R.string.dashboard_total_score, formatScore(summary.score), color = scoreColor(summary.score))
+        AnalyticsMetric(
+            R.string.dashboard_total_score,
+            if (summary.tradeCount > 0L) formatScore(summary.score) else stringResource(R.string.dashboard_no_trades_short),
+            color = scoreColor(summary.score),
+        )
         AnalyticsNote(R.string.dashboard_score_note)
     }
 }
@@ -360,19 +399,12 @@ private fun AnalyticsSection(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+    TradePanel(
+        shape = if (emphasized) MaterialTheme.shapes.large else MaterialTheme.shapes.medium,
         color = if (emphasized) colors.surfaceContainer else colors.surface,
-        contentColor = colors.onSurface,
-        border = CardDefaults.outlinedCardBorder(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                text = stringResource(title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() },
-            )
+            TradeHeading(stringResource(title))
             content()
         }
     }

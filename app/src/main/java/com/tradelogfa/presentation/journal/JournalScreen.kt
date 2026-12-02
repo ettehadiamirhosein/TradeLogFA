@@ -1,13 +1,11 @@
 package com.tradelogfa.presentation.journal
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,19 +14,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
@@ -46,13 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +67,10 @@ import com.tradelogfa.presentation.calendar.JalaliDate
 import com.tradelogfa.presentation.calendar.formatGregorianDate
 import com.tradelogfa.presentation.calendar.formatJalaliDate
 import com.tradelogfa.presentation.calendar.formatScore
+import com.tradelogfa.presentation.components.AddTradeButton
 import com.tradelogfa.presentation.components.PeriodStepper
+import com.tradelogfa.presentation.components.TradeHeading
+import com.tradelogfa.presentation.components.TradePanel
 import com.tradelogfa.presentation.theme.scoreColor
 import com.tradelogfa.presentation.theme.scoreStyle
 
@@ -120,7 +123,15 @@ internal fun JournalScreen(
         AdvancedTradeEditor(state, jalaliDate, editorActions, loadImage)
     } else if (state.pendingDeleteTrade == null) {
         state.trades.firstOrNull { it.id == viewedId }?.let { trade ->
-            TradeDetailsView(trade, loadImage, onClose = { viewedId = null })
+            TradeDetailsView(
+                savedTrade = trade,
+                loadImage = loadImage,
+                onClose = { viewedId = null },
+                onEdit = {
+                    viewedId = null
+                    onEditTrade(trade)
+                },
+            )
         }
     }
 
@@ -146,34 +157,26 @@ internal fun JournalScreen(
                             enabled = state.canNavigate,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text(backLabel) }
-                        Text(
+                        TradeHeading(
                             stringResource(R.string.journal_screen_title),
-                            modifier = Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.headlineMedium,
+                            MaterialTheme.typography.headlineLarge,
                         )
                     }
                 }
                 item { JournalDateHeader(state, jalaliDate, onPreviousDay, onNextDay) }
                 item {
-                    Button(
+                    AddTradeButton(
+                        label = stringResource(R.string.journal_add_title),
                         onClick = onStartCreating,
                         enabled = state.canNavigate,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = MaterialTheme.shapes.small,
-                    ) { Text(stringResource(R.string.journal_add_title)) }
+                    )
                 }
                 if (state.isLoading || state.loadErrorMessage != null || state.trades.isEmpty()) {
                     item { JournalLoadStatus(state, onRetry) }
                 } else {
-                    item {
-                        Text(
-                            stringResource(R.string.journal_trades_title),
-                            modifier = Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
+                    item { TradeHeading(stringResource(R.string.journal_trades_title)) }
                     items(state.trades, key = { it.id.value }) { trade ->
-                        TradeResultCard(
+                        JournalTradeRow(
                             savedTrade = trade,
                             actionsEnabled = state.canNavigate,
                             onRead = { viewedId = trade.id },
@@ -194,13 +197,8 @@ private fun JournalDateHeader(
     onPreviousDay: (() -> Unit)?,
     onNextDay: (() -> Unit)?,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = CardDefaults.outlinedCardBorder(),
-    ) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    TradePanel(shape = MaterialTheme.shapes.large) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PeriodStepper(
                 previousLabel = stringResource(R.string.journal_previous_day),
                 nextLabel = stringResource(R.string.journal_next_day),
@@ -210,7 +208,7 @@ private fun JournalDateHeader(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = formatGregorianDate(state.date),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         textAlign = TextAlign.Center,
                     )
                     if (jalaliDate != null) {
@@ -296,66 +294,95 @@ private fun JournalLoadStatus(state: JournalUiState, onRetry: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TradeResultCard(
+private fun JournalTradeRow(
     savedTrade: SavedTrade,
     actionsEnabled: Boolean,
     onRead: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val result = savedTrade.trade.finalResult
-    val accent = scoreColor(result.score)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ),
-    ) {
-        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val trade = savedTrade.trade
+    val result = trade.finalResult
+    val detailsLabel = stringResource(R.string.trade_detail_action)
+    val colors = MaterialTheme.colorScheme
+    var showActions by remember { mutableStateOf(false) }
+
+    TradePanel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(
+                modifier = Modifier.weight(1f).heightIn(min = 64.dp)
+                    .clickable(enabled = actionsEnabled, role = Role.Button, onClickLabel = detailsLabel, onClick = onRead)
+                    .padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Box(Modifier.width(4.dp).heightIn(min = 24.dp).clip(RoundedCornerShape(2.dp)).background(accent))
-                Text(
-                    text = tradeResultLabel(result.type, result.level),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    text = formatScore(result.score),
-                    color = accent,
-                    style = MaterialTheme.typography.titleLarge.scoreStyle(),
-                )
-            }
-            TradeContextSummary(savedTrade.trade.details)
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
-            ) {
-                TextButton(onClick = onRead, enabled = actionsEnabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.trade_detail_action))
-                }
-                TextButton(onClick = onEdit, enabled = actionsEnabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.journal_edit))
-                }
-                TextButton(
-                    onClick = onDelete,
-                    enabled = actionsEnabled,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Text(stringResource(R.string.journal_delete))
+                    val titleStyle = MaterialTheme.typography.titleLarge
+                    Text(
+                        text = journalTradeTitle(savedTrade),
+                        modifier = Modifier.weight(1f),
+                        style = if (trade.details.symbol == null) titleStyle else titleStyle.scoreStyle(),
+                    )
+                    Text(
+                        text = formatScore(result.score),
+                        color = scoreColor(result.score),
+                        style = MaterialTheme.typography.titleLarge.scoreStyle(),
+                        modifier = Modifier.weight(0.72f, fill = false),
+                        textAlign = TextAlign.End,
+                    )
+                }
+                Text(tradeResultLabel(result.type, result.level), style = MaterialTheme.typography.titleSmall)
+                TradeContextSummary(trade.details)
+            }
+            Box(Modifier.padding(top = 4.dp, end = 4.dp)) {
+                IconButton(
+                    onClick = { showActions = true },
+                    enabled = actionsEnabled,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_trade_actions),
+                        contentDescription = stringResource(R.string.journal_trade_row_actions, savedTrade.id.value),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showActions && actionsEnabled,
+                    onDismissRequest = { showActions = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(detailsLabel) },
+                        onClick = {
+                            showActions = false
+                            onRead()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.journal_edit)) },
+                        onClick = {
+                            showActions = false
+                            onEdit()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.journal_delete), color = colors.error) },
+                        onClick = {
+                            showActions = false
+                            onDelete()
+                        },
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+internal fun journalTradeTitle(trade: SavedTrade): String =
+    trade.trade.details.symbol ?: stringResource(R.string.journal_trade_row_title, trade.id.value)
 
 @Composable
 internal fun LevelField(
@@ -435,6 +462,7 @@ private fun DeleteTradeDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.journal_delete_message))
+                Text(journalTradeTitle(trade), style = MaterialTheme.typography.titleMedium)
                 Text(
                     text = tradeResultLabel(
                         trade.trade.finalResult.type,
@@ -526,6 +554,7 @@ private fun ResultTypeChip(
     onSelected: (FinalResultType) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     FilterChip(
         selected = selectedType == type,
         onClick = { onSelected(type) },
@@ -538,6 +567,11 @@ private fun ResultTypeChip(
         },
         modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = colors.primaryContainer,
+            selectedLabelColor = colors.onPrimaryContainer,
+        ),
     )
 }
 
