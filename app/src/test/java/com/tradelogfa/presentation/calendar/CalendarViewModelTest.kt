@@ -197,6 +197,7 @@ class CalendarViewModelTest {
         assertEquals(CalendarDaySummary(tradeCount = 2, score = 0L), viewModel.uiState.value.daySummaries[zeroDate])
         assertFalse(viewModel.uiState.value.daySummaries.containsKey(noTradesDate))
         assertEquals(2L, viewModel.uiState.value.monthlyScore)
+        assertEquals(4L, viewModel.uiState.value.monthlyTradeCount)
     }
 
     @Test
@@ -250,6 +251,44 @@ class CalendarViewModelTest {
         assertEquals("calendar load failed", viewModel.uiState.value.errorMessage)
         assertTrue(viewModel.uiState.value.daySummaries.isEmpty())
     }
+
+    @Test
+    fun `show date moves both selection and query to the exact Gregorian day`() = runTest(dispatcher) {
+        val repository = CalendarTestRepository()
+        val initial = YearMonth.of(2024, 2)
+        val target = LocalDate.of(2024, 3, 1)
+        val viewModel = CalendarViewModel(repository, initial, initial.atEndOfMonth())
+        runCurrent()
+        assertEquals(initial.atEndOfMonth(), viewModel.uiState.value.selectedDate)
+
+        viewModel.showDate(target)
+        runCurrent()
+
+        assertEquals(target, viewModel.uiState.value.selectedDate)
+        assertEquals(YearMonth.from(target), viewModel.uiState.value.selectedMonth)
+        assertEquals(listOf(initial, YearMonth.from(target)), repository.observedMonths)
+    }
+
+    @Test
+    fun `retry reloads the same month without losing the selected day`() = runTest(dispatcher) {
+        val month = YearMonth.of(2026, 12)
+        val date = month.atDay(4)
+        val repository = CalendarTestRepository().apply { fail(month, IllegalStateException("read error")) }
+        val calendar = CalendarViewModel(repository, month, date)
+        runCurrent()
+        assertEquals("read error", calendar.uiState.value.errorMessage)
+
+        repository.recover(month)
+        calendar.retry()
+        runCurrent()
+        repository.emit(month, listOf(savedTrade(1, date, TradeFinalResult.breakEven())))
+        runCurrent()
+
+        assertEquals(listOf(month, month), repository.observedMonths)
+        assertEquals(date, calendar.uiState.value.selectedDate)
+        assertNull(calendar.uiState.value.errorMessage)
+        assertEquals(CalendarDaySummary(1, 0), calendar.uiState.value.daySummaries[date])
+    }
 }
 
 private class CalendarTestRepository : TradeRepository {
@@ -264,6 +303,10 @@ private class CalendarTestRepository : TradeRepository {
 
     fun fail(month: YearMonth, error: Throwable) {
         failures[month] = error
+    }
+
+    fun recover(month: YearMonth) {
+        failures.remove(month)
     }
 
     override fun observeTrades(): Flow<List<SavedTrade>> = flowOf(emptyList())

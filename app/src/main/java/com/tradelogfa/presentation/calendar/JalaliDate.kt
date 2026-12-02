@@ -30,10 +30,12 @@ class AndroidJalaliDateConverter : JalaliDateConverter {
         check(calendar.type == "persian") {
             "Android ICU Persian calendar is unavailable."
         }
-        calendar.timeInMillis = date
+        val epochMillis = date
             .atStartOfDay(ZoneOffset.UTC)
             .toInstant()
             .toEpochMilli()
+        calendar.timeInMillis = epochMillis
+        require(calendar.timeInMillis == epochMillis) { "Date is outside the ICU calendar range." }
 
         return JalaliDate(
             year = calendar.get(Calendar.YEAR),
@@ -41,4 +43,13 @@ class AndroidJalaliDateConverter : JalaliDateConverter {
             dayOfMonth = calendar.get(Calendar.DAY_OF_MONTH),
         )
     }
+}
+
+/** A Gregorian date can be representable in Room but outside the ICU timestamp range. */
+internal fun JalaliDateConverter.convertForDisplay(date: LocalDate): JalaliDate? = try {
+    convert(date)
+} catch (_: ArithmeticException) {
+    null
+} catch (_: IllegalArgumentException) {
+    null
 }

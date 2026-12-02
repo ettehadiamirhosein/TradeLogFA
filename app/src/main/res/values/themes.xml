@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="tradelog_window_background">#F7F9FC</color>
     <style name="Theme.TradeLogFA" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">@android:color/white</item>
-        <item name="android:navigationBarColor">@android:color/white</item>
+        <item name="android:statusBarColor">@color/tradelog_window_background</item>
+        <item name="android:navigationBarColor">@color/tradelog_window_background</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@color/tradelog_window_background</item>
     </style>
 </resources>

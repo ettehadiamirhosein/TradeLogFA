@@ -149,6 +149,24 @@ class AuthViewModelTest {
             assertTrue(viewModel.uiState.value.passwordInput.isEmpty())
             assertFalse(viewModel.uiState.value.isSubmitting)
         }
+
+    @Test
+    fun `logout immediately publishes signed out session and clears password`() =
+        runTest(dispatcher) {
+            val repository = configuredRepository(AuthSession.SignedIn(authUser())).apply {
+                nextUnitResult = AuthResult.Success(Unit)
+            }
+            val viewModel = AuthViewModel(repository)
+            runCurrent()
+            viewModel.updatePassword("temporary-secret")
+
+            viewModel.signOut()
+            runCurrent()
+
+            assertEquals(1, repository.signOutAttempts)
+            assertEquals(AuthSession.SignedOut, viewModel.uiState.value.session)
+            assertEquals("", viewModel.uiState.value.passwordInput)
+        }
 }
 
 private fun configuredRepository(initialSession: AuthSession): FakeAuthRepository =

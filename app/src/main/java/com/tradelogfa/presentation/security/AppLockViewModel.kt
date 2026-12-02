@@ -49,15 +49,24 @@ class AppLockViewModel(
         }
     }
 
+    fun updateNewPin(value: String) {
+        mutableState.update {
+            it.copy(newPinInput = value.normalizedPinInput(), error = null, retryAfterSeconds = 0L)
+        }
+    }
+
     fun setupPin() {
         val state = mutableState.value
         if (state.isOperationInProgress) return
         when {
             state.pinInput.length < MIN_PIN_LENGTH -> showError(AppLockUiError.PIN_TOO_SHORT)
             state.pinInput != state.confirmationInput -> showError(AppLockUiError.PIN_MISMATCH)
-            else -> launchOperation {
-                controller.setupPin(state.pinInput.toCharArray())
-            }
+            else -> launchOperation(
+                operation = { controller.setupPin(state.pinInput.toCharArray()) },
+                onSuccess = {
+                    mutableState.update { it.copy(pinDisabledConfirmation = false) }
+                },
+            )
         }
     }
 
@@ -69,9 +78,7 @@ class AppLockViewModel(
             showError(AppLockUiError.PIN_TOO_SHORT)
             return
         }
-        launchOperation {
-            controller.unlockWithPin(pin.toCharArray())
-        }
+        launchOperation(operation = { controller.unlockWithPin(pin.toCharArray()) })
     }
 
     fun beginBiometricUnlock(): Boolean {
@@ -130,13 +137,75 @@ class AppLockViewModel(
         controller.lock()
     }
 
+    fun showChangePin() {
+        if (mutableState.value.isOperationInProgress) return
+        clearPinInputs()
+        mutableState.update {
+            it.copy(managementPage = AppLockManagementPage.CHANGE_PIN, error = null)
+        }
+    }
+
+    fun showDisablePin() {
+        if (mutableState.value.isOperationInProgress) return
+        clearPinInputs()
+        mutableState.update {
+            it.copy(managementPage = AppLockManagementPage.DISABLE_PIN, error = null)
+        }
+    }
+
+    fun showLockStatus() {
+        if (mutableState.value.isOperationInProgress) return
+        clearPinInputs()
+        mutableState.update {
+            it.copy(managementPage = AppLockManagementPage.STATUS, error = null)
+        }
+    }
+
+    fun changePin() {
+        val state = mutableState.value
+        if (state.isOperationInProgress) return
+        when {
+            state.pinInput.length < MIN_PIN_LENGTH || state.newPinInput.length < MIN_PIN_LENGTH ->
+                showError(AppLockUiError.PIN_TOO_SHORT)
+
+            state.newPinInput != state.confirmationInput ->
+                showError(AppLockUiError.PIN_MISMATCH)
+
+            else -> launchOperation(
+                operation = {
+                    controller.changePin(
+                        currentPin = state.pinInput.toCharArray(),
+                        newPin = state.newPinInput.toCharArray(),
+                    )
+                },
+            )
+        }
+    }
+
+    fun disablePin() {
+        val state = mutableState.value
+        if (state.isOperationInProgress) return
+        if (state.pinInput.length < MIN_PIN_LENGTH) {
+            showError(AppLockUiError.PIN_TOO_SHORT)
+            return
+        }
+        launchOperation(
+            operation = { controller.disablePin(state.pinInput.toCharArray()) },
+            onSuccess = {
+                mutableState.update { it.copy(pinDisabledConfirmation = true) }
+            },
+        )
+    }
+
     override fun onCleared() {
         controller.close()
     }
 
     private fun applyResult(result: AppLockOperationResult) {
         when (result) {
-            AppLockOperationResult.Success -> mutableState.update { it.copy(error = null) }
+            AppLockOperationResult.Success -> mutableState.update {
+                it.copy(error = null, managementPage = AppLockManagementPage.STATUS)
+            }
             AppLockOperationResult.InvalidPinFormat -> showError(AppLockUiError.PIN_TOO_SHORT)
             AppLockOperationResult.IncorrectPin -> {
                 val retryAt = (controller.state.value as? AppLockState.Locked)
@@ -158,11 +227,16 @@ class AppLockViewModel(
         }
     }
 
-    private fun launchOperation(operation: suspend () -> AppLockOperationResult) {
+    private fun launchOperation(
+        operation: suspend () -> AppLockOperationResult,
+        onSuccess: () -> Unit = {},
+    ) {
         mutableState.update { it.copy(isOperationInProgress = true, error = null) }
         viewModelScope.launch {
             try {
-                applyResult(operation())
+                val result = operation()
+                applyResult(result)
+                if (result == AppLockOperationResult.Success) onSuccess()
             } finally {
                 clearPinInputs()
                 mutableState.update { it.copy(isOperationInProgress = false) }
@@ -182,7 +256,9 @@ class AppLockViewModel(
     }
 
     private fun clearPinInputs() {
-        mutableState.update { it.copy(pinInput = "", confirmationInput = "") }
+        mutableState.update {
+            it.copy(pinInput = "", newPinInput = "", confirmationInput = "")
+        }
     }
 }
 

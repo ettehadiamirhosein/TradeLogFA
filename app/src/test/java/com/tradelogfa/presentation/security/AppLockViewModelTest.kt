@@ -122,6 +122,47 @@ class AppLockViewModelTest {
         assertTrue(controller.state.value is AppLockState.Locked)
         controller.close()
     }
+
+    @Test
+    fun `change PIN validates confirmation before repository operation`() = runTest(dispatcher) {
+        val repository = ViewModelAppLockRepository(PinCredentialState.Configured(0, 0L))
+        val controller = AppLockController(repository, backgroundScope)
+        val viewModel = AppLockViewModel(controller)
+        runCurrent()
+        controller.beginBiometricUnlock()
+        controller.unlockAfterBiometricSuccess()
+        runCurrent()
+
+        viewModel.showChangePin()
+        viewModel.updatePin("123456")
+        viewModel.updateNewPin("654321")
+        viewModel.updateConfirmation("654320")
+        viewModel.changePin()
+
+        assertEquals(AppLockUiError.PIN_MISMATCH, viewModel.uiState.value.error)
+        assertEquals(0, repository.changeAttempts)
+        controller.close()
+    }
+
+    @Test
+    fun `disable PIN requires verification and returns to unconfigured state`() = runTest(dispatcher) {
+        val repository = ViewModelAppLockRepository(PinCredentialState.Configured(0, 0L))
+        val controller = AppLockController(repository, backgroundScope)
+        val viewModel = AppLockViewModel(controller)
+        runCurrent()
+        controller.beginBiometricUnlock()
+        controller.unlockAfterBiometricSuccess()
+        runCurrent()
+
+        viewModel.showDisablePin()
+        viewModel.updatePin("123456")
+        viewModel.disablePin()
+        runCurrent()
+
+        assertEquals(1, repository.removeAttempts)
+        assertEquals(AppLockState.Unconfigured, viewModel.uiState.value.lockState)
+        controller.close()
+    }
 }
 
 private class ViewModelAppLockRepository(initialState: PinCredentialState) : AppLockRepository {
@@ -130,6 +171,8 @@ private class ViewModelAppLockRepository(initialState: PinCredentialState) : App
     var setupAttempts = 0
         private set
     var removeAttempts = 0
+        private set
+    var changeAttempts = 0
         private set
 
     override suspend fun setupPin(pin: CharArray): AppLockOperationResult {
@@ -140,6 +183,14 @@ private class ViewModelAppLockRepository(initialState: PinCredentialState) : App
 
     override suspend fun verifyPin(pin: CharArray): AppLockOperationResult =
         AppLockOperationResult.Success
+
+    override suspend fun changePin(
+        currentPin: CharArray,
+        newPin: CharArray,
+    ): AppLockOperationResult {
+        changeAttempts += 1
+        return AppLockOperationResult.Success
+    }
 
     override suspend fun removePin(currentPin: CharArray): AppLockOperationResult {
         removeAttempts += 1

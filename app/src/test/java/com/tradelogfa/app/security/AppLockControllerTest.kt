@@ -4,6 +4,8 @@ import com.tradelogfa.domain.model.AppLockOperationResult
 import com.tradelogfa.domain.model.AppLockState
 import com.tradelogfa.domain.model.PinCredentialState
 import com.tradelogfa.domain.repository.AppLockRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -62,6 +64,29 @@ class AppLockControllerTest {
         assertEquals(AppLockState.RecoveryRequired, controller.state.value)
         controller.close()
     }
+
+    @Test
+    fun `background lock invalidates an in flight successful PIN verification`() = runTest {
+        val repository = FakeAppLockRepository(PinCredentialState.Configured(0, 0L)).apply {
+            verifyGate = CompletableDeferred()
+        }
+        val controller = AppLockController(repository, backgroundScope)
+        runCurrent()
+
+        val verification = backgroundScope.async {
+            controller.unlockWithPin("123456".toCharArray())
+        }
+        runCurrent()
+        assertEquals(AppLockState.Unlocking, controller.state.value)
+
+        controller.lock()
+        repository.verifyGate?.complete(Unit)
+        runCurrent()
+
+        assertEquals(AppLockOperationResult.Success, verification.await())
+        assertTrue(controller.state.value is AppLockState.Locked)
+        controller.close()
+    }
 }
 
 private class FakeAppLockRepository(initialState: PinCredentialState) : AppLockRepository {
@@ -69,6 +94,7 @@ private class FakeAppLockRepository(initialState: PinCredentialState) : AppLockR
     override val credentialState: StateFlow<PinCredentialState> = state
     var setupResult: AppLockOperationResult = AppLockOperationResult.Success
     var verifyResult: AppLockOperationResult = AppLockOperationResult.Success
+    var verifyGate: CompletableDeferred<Unit>? = null
 
     override suspend fun setupPin(pin: CharArray): AppLockOperationResult = setupResult.also {
         if (it == AppLockOperationResult.Success) {
@@ -76,7 +102,15 @@ private class FakeAppLockRepository(initialState: PinCredentialState) : AppLockR
         }
     }
 
-    override suspend fun verifyPin(pin: CharArray): AppLockOperationResult = verifyResult
+    override suspend fun verifyPin(pin: CharArray): AppLockOperationResult {
+        verifyGate?.await()
+        return verifyResult
+    }
+
+    override suspend fun changePin(
+        currentPin: CharArray,
+        newPin: CharArray,
+    ): AppLockOperationResult = AppLockOperationResult.Success
 
     override suspend fun removePin(currentPin: CharArray): AppLockOperationResult =
         AppLockOperationResult.NotConfigured

@@ -48,6 +48,7 @@ fun AppLockScreen(
     state: AppLockUiState,
     biometricAvailability: BiometricAvailability,
     onPinChanged: (String) -> Unit,
+    onNewPinChanged: (String) -> Unit,
     onConfirmationChanged: (String) -> Unit,
     onSetupPin: () -> Unit,
     onUnlockWithPin: () -> Unit,
@@ -55,6 +56,11 @@ fun AppLockScreen(
     onShowRecovery: () -> Unit,
     onDismissRecovery: () -> Unit,
     onLockNow: () -> Unit,
+    onShowChangePin: () -> Unit,
+    onShowDisablePin: () -> Unit,
+    onShowLockStatus: () -> Unit,
+    onChangePin: () -> Unit,
+    onDisablePin: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -99,12 +105,18 @@ fun AppLockScreen(
                                     state = state,
                                     biometricAvailability = biometricAvailability,
                                     onPinChanged = onPinChanged,
+                                    onNewPinChanged = onNewPinChanged,
                                     onConfirmationChanged = onConfirmationChanged,
                                     onSetupPin = onSetupPin,
                                     onUnlockWithPin = onUnlockWithPin,
                                     onUnlockWithBiometric = onUnlockWithBiometric,
                                     onShowRecovery = onShowRecovery,
                                     onLockNow = onLockNow,
+                                    onShowChangePin = onShowChangePin,
+                                    onShowDisablePin = onShowDisablePin,
+                                    onShowLockStatus = onShowLockStatus,
+                                    onChangePin = onChangePin,
+                                    onDisablePin = onDisablePin,
                                     onCancel = onCancel,
                                 )
                             }
@@ -152,22 +164,32 @@ private fun LockContent(
     state: AppLockUiState,
     biometricAvailability: BiometricAvailability,
     onPinChanged: (String) -> Unit,
+    onNewPinChanged: (String) -> Unit,
     onConfirmationChanged: (String) -> Unit,
     onSetupPin: () -> Unit,
     onUnlockWithPin: () -> Unit,
     onUnlockWithBiometric: () -> Unit,
     onShowRecovery: () -> Unit,
     onLockNow: () -> Unit,
+    onShowChangePin: () -> Unit,
+    onShowDisablePin: () -> Unit,
+    onShowLockStatus: () -> Unit,
+    onChangePin: () -> Unit,
+    onDisablePin: () -> Unit,
     onCancel: () -> Unit,
 ) {
     when (state.lockState) {
-        AppLockState.Unconfigured -> SetupContent(
-            state,
-            onPinChanged,
-            onConfirmationChanged,
-            onSetupPin,
-            onCancel,
-        )
+        AppLockState.Unconfigured -> if (state.pinDisabledConfirmation) {
+            DisabledPinContent(onCancel)
+        } else {
+            SetupContent(
+                state,
+                onPinChanged,
+                onConfirmationChanged,
+                onSetupPin,
+                onCancel,
+            )
+        }
 
         is AppLockState.Locked,
         AppLockState.Unlocking,
@@ -181,7 +203,30 @@ private fun LockContent(
             onCancel,
         )
 
-        AppLockState.Unlocked -> UnlockedContent(onLockNow)
+        AppLockState.Unlocked -> when (state.managementPage) {
+            AppLockManagementPage.STATUS -> UnlockedContent(
+                onLockNow = onLockNow,
+                onShowChangePin = onShowChangePin,
+                onShowDisablePin = onShowDisablePin,
+                onReturn = onCancel,
+            )
+
+            AppLockManagementPage.CHANGE_PIN -> ChangePinContent(
+                state = state,
+                onPinChanged = onPinChanged,
+                onNewPinChanged = onNewPinChanged,
+                onConfirmationChanged = onConfirmationChanged,
+                onChangePin = onChangePin,
+                onBack = onShowLockStatus,
+            )
+
+            AppLockManagementPage.DISABLE_PIN -> DisablePinContent(
+                state = state,
+                onPinChanged = onPinChanged,
+                onDisablePin = onDisablePin,
+                onBack = onShowLockStatus,
+            )
+        }
         AppLockState.RecoveryRequired -> CorruptedLockContent(onShowRecovery, onCancel)
         AppLockState.Closed -> Text(stringResource(R.string.app_lock_processing))
     }
@@ -252,7 +297,12 @@ private fun UnlockContent(
 }
 
 @Composable
-private fun UnlockedContent(onLockNow: () -> Unit) {
+private fun UnlockedContent(
+    onLockNow: () -> Unit,
+    onShowChangePin: () -> Unit,
+    onShowDisablePin: () -> Unit,
+    onReturn: () -> Unit,
+) {
     LockTitle(R.string.app_lock_unlocked_title, R.string.app_lock_unlocked_subtitle)
     OutlinedButton(
         onClick = onLockNow,
@@ -262,6 +312,95 @@ private fun UnlockedContent(onLockNow: () -> Unit) {
         shape = RoundedCornerShape(12.dp),
     ) {
         Text(stringResource(R.string.app_lock_lock_now))
+    }
+    TextButton(
+        onClick = onShowChangePin,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.app_lock_change_pin))
+    }
+    TextButton(
+        onClick = onShowDisablePin,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.app_lock_disable_pin))
+    }
+    TextButton(onClick = onReturn, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.app_lock_return_to_journal))
+    }
+}
+
+@Composable
+private fun ChangePinContent(
+    state: AppLockUiState,
+    onPinChanged: (String) -> Unit,
+    onNewPinChanged: (String) -> Unit,
+    onConfirmationChanged: (String) -> Unit,
+    onChangePin: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val isProcessing = state.isOperationInProgress
+    LockTitle(R.string.app_lock_change_pin_title, R.string.app_lock_change_pin_subtitle)
+    LockError(state)
+    PinField(state.pinInput, R.string.app_lock_current_pin, !isProcessing, onPinChanged)
+    PinField(state.newPinInput, R.string.app_lock_new_pin, !isProcessing, onNewPinChanged)
+    PinField(
+        state.confirmationInput,
+        R.string.app_lock_pin_confirmation,
+        !isProcessing,
+        onConfirmationChanged,
+    )
+    LockPrimaryButton(R.string.app_lock_change_pin, isProcessing, onChangePin)
+    TextButton(
+        onClick = onBack,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !isProcessing,
+    ) {
+        Text(stringResource(R.string.app_lock_back_to_status))
+    }
+}
+
+@Composable
+private fun DisablePinContent(
+    state: AppLockUiState,
+    onPinChanged: (String) -> Unit,
+    onDisablePin: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val isProcessing = state.isOperationInProgress
+    LockTitle(R.string.app_lock_disable_pin_title, R.string.app_lock_disable_pin_subtitle)
+    LockError(state)
+    PinField(state.pinInput, R.string.app_lock_current_pin, !isProcessing, onPinChanged)
+    OutlinedButton(
+        onClick = onDisablePin,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        enabled = !isProcessing,
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Text(stringResource(R.string.app_lock_disable_pin))
+    }
+    TextButton(
+        onClick = onBack,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !isProcessing,
+    ) {
+        Text(stringResource(R.string.app_lock_back_to_status))
+    }
+}
+
+@Composable
+private fun DisabledPinContent(onReturn: () -> Unit) {
+    LockTitle(R.string.app_lock_disabled_title, R.string.app_lock_disabled_message)
+    Button(
+        onClick = onReturn,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Text(stringResource(R.string.app_lock_return_to_journal))
     }
 }
 

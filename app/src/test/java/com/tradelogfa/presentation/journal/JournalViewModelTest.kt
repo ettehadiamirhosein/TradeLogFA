@@ -1,11 +1,19 @@
 package com.tradelogfa.presentation.journal
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import com.tradelogfa.domain.model.CompletedTrade
 import com.tradelogfa.domain.model.FinalResultType
 import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
+import com.tradelogfa.domain.model.TradeDetails
+import com.tradelogfa.domain.model.TradeDirection
 import com.tradelogfa.domain.model.TradeFinalResult
 import com.tradelogfa.domain.model.TradeId
+import com.tradelogfa.domain.model.TradeSession
+import com.tradelogfa.domain.model.TradeSetup
+import com.tradelogfa.domain.repository.TradeImageSource
 import com.tradelogfa.domain.repository.TradeRepository
 import java.time.LocalDate
 import java.time.YearMonth
@@ -76,6 +84,7 @@ class JournalViewModelTest {
 
         runCurrent()
         repository.emit(date, emptyList())
+        viewModel.startCreating()
         viewModel.updateLevelInput("2")
         viewModel.submitTrade()
         runCurrent()
@@ -83,11 +92,79 @@ class JournalViewModelTest {
         assertEquals(1, repository.createdTrades.size)
         assertEquals(date, repository.createdTrades.single().journalDate.value)
         assertEquals(TradeFinalResult.takeProfit(2), repository.createdTrades.single().finalResult)
+        assertEquals(TradeDetails(symbol = "US30", timeframeMinutes = 5), repository.createdTrades.single().details)
         assertEquals(1, viewModel.uiState.value.tradeCount)
         assertEquals(2L, viewModel.uiState.value.dailyScore)
         assertEquals(FinalResultType.TAKE_PROFIT, viewModel.uiState.value.selectedResultType)
         assertEquals("1", viewModel.uiState.value.levelInput)
         assertFalse(viewModel.uiState.value.isSubmitting)
+    }
+
+    @Test
+    fun `quick add accepts Persian numerals and only closes after persistence`() = runTest(dispatcher) {
+        val repository = JournalTestRepository().apply { createGate = CompletableDeferred() }
+        val journal = JournalViewModel(repository, date, startInEditor = true)
+
+        assertTrue(journal.uiState.value.isEditorOpen)
+        assertFalse(journal.uiState.value.canNavigate)
+        journal.updateLevelInput("۱۲")
+        journal.submitTrade()
+        runCurrent()
+
+        assertTrue(journal.uiState.value.isSubmitting)
+        assertTrue(journal.uiState.value.isEditorOpen)
+        assertNull(journal.uiState.value.writeSuccess)
+
+        repository.createGate?.complete(Unit)
+        runCurrent()
+
+        assertEquals(TradeFinalResult.takeProfit(12), repository.createdTrades.single().finalResult)
+        assertFalse(journal.uiState.value.isEditorOpen)
+        assertTrue(journal.uiState.value.canNavigate)
+        assertEquals(JournalWriteSuccess.CREATED, journal.uiState.value.writeSuccess)
+        journal.acknowledgeWriteSuccess(JournalWriteSuccess.CREATED)
+        assertNull(journal.uiState.value.writeSuccess)
+    }
+
+    @Test
+    fun `late submit taps after save or cancel cannot create another trade`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, date, startInEditor = true)
+
+        journal.submitTrade()
+        runCurrent()
+        journal.submitTrade()
+        runCurrent()
+        assertEquals(1, repository.createCallCount)
+
+        journal.startCreating()
+        journal.cancelEditing()
+        journal.submitTrade()
+        runCurrent()
+        assertEquals(1, repository.createCallCount)
+    }
+
+    @Test
+    fun `level stepper keeps positive Int bounds and does not write a draft`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, date, startInEditor = true)
+
+        journal.stepLevel(-1)
+        assertEquals("1", journal.uiState.value.levelInput)
+        journal.updateLevelInput("۱۲")
+        journal.stepLevel(1)
+        assertEquals("13", journal.uiState.value.levelInput)
+        journal.updateLevelInput(Int.MAX_VALUE.toString())
+        journal.stepLevel(1)
+        assertEquals(Int.MAX_VALUE.toString(), journal.uiState.value.levelInput)
+        journal.updateLevelInput("")
+        journal.stepLevel(1)
+        assertEquals("", journal.uiState.value.levelInput)
+
+        journal.selectResultType(FinalResultType.BREAK_EVEN)
+        journal.stepLevel(1)
+        assertEquals("", journal.uiState.value.levelInput)
+        assertEquals(0, repository.createCallCount)
     }
 
     @Test
@@ -98,15 +175,18 @@ class JournalViewModelTest {
         runCurrent()
         repository.emit(date, emptyList())
 
+        viewModel.startCreating()
         viewModel.selectResultType(FinalResultType.STOP_LOSS)
         viewModel.updateLevelInput("2")
         viewModel.submitTrade()
         runCurrent()
 
+        viewModel.startCreating()
         viewModel.selectResultType(FinalResultType.BREAK_EVEN)
         viewModel.submitTrade()
         runCurrent()
 
+        viewModel.startCreating()
         viewModel.selectResultType(FinalResultType.MANUAL_CLOSE)
         viewModel.submitTrade()
         runCurrent()
@@ -130,6 +210,7 @@ class JournalViewModelTest {
         val viewModel = JournalViewModel(repository, date)
 
         runCurrent()
+        viewModel.startCreating()
         listOf("", "0", "-1", "abc", "999999999999").forEach { invalidValue ->
             viewModel.selectResultType(FinalResultType.TAKE_PROFIT)
             viewModel.updateLevelInput(invalidValue)
@@ -156,6 +237,7 @@ class JournalViewModelTest {
 
         runCurrent()
         repository.emit(date, emptyList())
+        viewModel.startCreating()
         viewModel.updateLevelInput("1")
         viewModel.submitTrade()
         viewModel.submitTrade()
@@ -179,6 +261,7 @@ class JournalViewModelTest {
         val viewModel = JournalViewModel(repository, date)
 
         runCurrent()
+        viewModel.startCreating()
         viewModel.submitTrade()
         runCurrent()
 
@@ -198,6 +281,28 @@ class JournalViewModelTest {
 
         assertFalse(viewModel.uiState.value.isLoading)
         assertEquals("load failed", viewModel.uiState.value.loadErrorMessage)
+    }
+
+    @Test
+    fun `retry recovers daily data without resetting the open draft`() = runTest(dispatcher) {
+        val repository = JournalTestRepository().apply {
+            observationErrors[date] = IllegalStateException("load failed")
+        }
+        val journal = JournalViewModel(repository, date)
+        runCurrent()
+        journal.startCreating()
+        journal.updateLevelInput("٣")
+
+        repository.observationErrors.remove(date)
+        journal.retryLoading()
+        runCurrent()
+        repository.emit(date, listOf(savedTrade(1, TradeFinalResult.manualClose())))
+        runCurrent()
+
+        assertTrue(journal.uiState.value.isEditorOpen)
+        assertEquals("٣", journal.uiState.value.levelInput)
+        assertNull(journal.uiState.value.loadErrorMessage)
+        assertEquals(1, journal.uiState.value.tradeCount)
     }
 
     @Test
@@ -222,6 +327,7 @@ class JournalViewModelTest {
         assertEquals(TradeFinalResult.stopLoss(3), updated.trade.finalResult)
         assertNull(viewModel.uiState.value.editingTradeId)
         assertEquals(-3L, viewModel.uiState.value.dailyScore)
+        assertEquals(JournalWriteSuccess.UPDATED, viewModel.uiState.value.writeSuccess)
     }
 
     @Test
@@ -271,7 +377,7 @@ class JournalViewModelTest {
     }
 
     @Test
-    fun `cancelling edit does not modify persisted trade`() = runTest(dispatcher) {
+    fun `cancelling dirty edit requires confirmation and never modifies the saved trade`() = runTest(dispatcher) {
         val original = savedTrade(1, TradeFinalResult.takeProfit(1))
         val repository = JournalTestRepository()
         val viewModel = JournalViewModel(repository, date)
@@ -282,6 +388,12 @@ class JournalViewModelTest {
         viewModel.startEditing(original)
         viewModel.updateLevelInput("5")
         viewModel.cancelEditing()
+        assertTrue(viewModel.uiState.value.showDiscardConfirmation)
+        viewModel.submitTrade()
+        viewModel.keepEditing()
+        assertEquals("5", viewModel.uiState.value.levelInput)
+        viewModel.cancelEditing()
+        viewModel.discardChanges()
         runCurrent()
 
         assertEquals(0, repository.updateCallCount)
@@ -300,8 +412,10 @@ class JournalViewModelTest {
         runCurrent()
 
         viewModel.requestDelete(original)
+        assertFalse(viewModel.uiState.value.canNavigate)
         viewModel.cancelDelete()
         runCurrent()
+        assertTrue(viewModel.uiState.value.canNavigate)
         assertEquals(0, repository.deleteCallCount)
         assertEquals(original, viewModel.uiState.value.trades.single())
 
@@ -311,6 +425,7 @@ class JournalViewModelTest {
 
         assertEquals(listOf(original.id), repository.deletedIds)
         assertNull(viewModel.uiState.value.pendingDeleteTrade)
+        assertEquals(JournalWriteSuccess.DELETED, viewModel.uiState.value.writeSuccess)
         assertTrue(viewModel.uiState.value.trades.isEmpty())
         assertEquals(0L, viewModel.uiState.value.dailyScore)
     }
@@ -335,7 +450,14 @@ class JournalViewModelTest {
         assertEquals(original.id, viewModel.uiState.value.editingTradeId)
         assertEquals("4", viewModel.uiState.value.levelInput)
         assertEquals("missing update ID", viewModel.uiState.value.submissionErrorMessage)
+        assertTrue(viewModel.uiState.value.isEditorOpen)
+        assertNull(viewModel.uiState.value.writeSuccess)
 
+        // Journal mutations cannot replace a draft behind the confirmation dialog.
+        viewModel.requestDelete(original)
+        assertNull(viewModel.uiState.value.pendingDeleteTrade)
+        viewModel.cancelEditing()
+        viewModel.discardChanges()
         viewModel.requestDelete(original)
         viewModel.confirmDelete()
         runCurrent()
@@ -370,12 +492,149 @@ class JournalViewModelTest {
         viewModel.requestDelete(updated)
         viewModel.confirmDelete()
         viewModel.confirmDelete()
+        viewModel.submitTrade()
         runCurrent()
         assertEquals(1, repository.deleteCallCount)
+        assertEquals(0, repository.createCallCount)
 
         repository.deleteGate?.complete(Unit)
         runCurrent()
         assertTrue(viewModel.uiState.value.trades.isEmpty())
+    }
+
+    @Test
+    fun `advanced create preserves all form details and Breakeven setup does not set BE outcome`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, date, startInEditor = true)
+        journal.updateDraft {
+            copy(
+                symbol = "  US30.cash ", direction = TradeDirection.SELL, timeframeInput = "۰۱",
+                session = TradeSession.NEW_YORK, setups = setOf(TradeSetup.BREAKEVEN, TradeSetup.MTR),
+            )
+                .updateNote(TradeNote.MARKET_CONDITIONS, "بازار خنثی")
+                .updateNote(TradeNote.ENTRY_REASON, "شکست مبدأ")
+                .updateNote(TradeNote.MISTAKES, "ورود زودهنگام")
+                .updateNote(TradeNote.STRENGTHS, "خروج طبق برنامه")
+                .updateNote(TradeNote.LESSON, "صبر")
+                .updateNote(TradeNote.DESCRIPTION, "خط اول\nخط دوم")
+        }
+        journal.updateLevelInput("۳")
+        journal.submitTrade()
+        runCurrent()
+
+        val saved = repository.createdTrades.single()
+        assertEquals(TradeFinalResult.takeProfit(3), saved.finalResult)
+        assertEquals(
+            TradeDetails(
+                symbol = "US30.cash", direction = TradeDirection.SELL, timeframeMinutes = 1,
+                session = TradeSession.NEW_YORK, setups = setOf(TradeSetup.BREAKEVEN, TradeSetup.MTR),
+                marketConditions = "بازار خنثی", entryReason = "شکست مبدأ", mistakes = "ورود زودهنگام",
+                strengths = "خروج طبق برنامه", lesson = "صبر", description = "خط اول\nخط دوم",
+            ),
+            saved.details,
+        )
+    }
+
+    @Test
+    fun `editing a legacy trade does not fill unknown details with defaults`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, date)
+        val legacy = savedTrade(11, TradeFinalResult.takeProfit(3))
+        repository.emit(date, listOf(legacy))
+        runCurrent()
+
+        journal.startEditing(legacy)
+        assertEquals("", journal.uiState.value.editor?.draft?.symbol)
+        assertEquals("", journal.uiState.value.editor?.draft?.timeframeInput)
+        journal.selectResultType(FinalResultType.MANUAL_CLOSE)
+        journal.submitTrade()
+        runCurrent()
+
+        assertEquals(listOf(legacy.copy(trade = legacy.trade.copy(finalResult = TradeFinalResult.manualClose()))), repository.updatedTrades)
+    }
+
+    @Test
+    fun `symbol and timeframe validation fails before writes and keeps the draft`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, date, startInEditor = true)
+        listOf("", "0", "-1", "1.5", "2147483648").forEach { invalid ->
+            journal.updateDraft { copy(symbol = " ", timeframeInput = invalid) }
+            journal.submitTrade()
+            runCurrent()
+            assertTrue(journal.uiState.value.symbolRequired)
+            assertTrue(journal.uiState.value.invalidTimeframe)
+            assertEquals(invalid, journal.uiState.value.editor?.draft?.timeframeInput)
+        }
+        assertEquals(0, repository.createCallCount)
+    }
+
+    @Test
+    fun `oversized prose is not silently truncated or inserted into a Room row`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, date, startInEditor = true)
+        val longNote = "آ".repeat(TradeDetails.MAX_NOTE_LENGTH + 1)
+        journal.updateDraft { updateNote(TradeNote.DESCRIPTION, longNote) }
+        journal.submitTrade()
+        runCurrent()
+        assertEquals(0, repository.createCallCount)
+        assertEquals(longNote, journal.uiState.value.editor?.draft?.notes?.get(TradeNote.DESCRIPTION))
+
+        journal.updateDraft { updateNote(TradeNote.DESCRIPTION, "همان نکته، کوتاه‌تر") }
+        journal.submitTrade()
+        runCurrent()
+        assertEquals("همان نکته، کوتاه‌تر", repository.createdTrades.single().details.description)
+    }
+
+    @Test
+    fun `picker result waits for the original draft while its journal consumer is cleared`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val session = JournalEditorSession()
+        val initialOwner = journalOwner()
+        val initial = ViewModelProvider(
+            initialOwner, JournalViewModelFactory(repository, date, startInEditor = true, editorSession = session),
+        )[JournalViewModel::class.java]
+        initial.updateDraft { updateNote(TradeNote.LESSON, "پایبندی به حد ضرر") }
+        var deliver: ((TradeImageSource?) -> Unit)? = null
+        initial.pickPhoto { callback -> deliver = callback; true }
+        initialOwner.viewModelStore.clear()
+
+        val photo = TradeImageSource { byteArrayOf(1).inputStream() }
+        checkNotNull(deliver)(photo)
+        assertEquals(0, repository.createCallCount)
+
+        val reopened = JournalViewModel(repository, date, editorSession = session)
+        assertNotNull(reopened.uiState.value.editor?.draft?.photos?.single())
+        reopened.submitTrade()
+        runCurrent()
+        assertEquals("پایبندی به حد ضرر", repository.createdTrades.single().details.lesson)
+        assertEquals(listOf(photo), repository.copiedImages)
+    }
+
+    @Test
+    fun `late picker result cannot attach to a replacement editor`() = runTest(dispatcher) {
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, date, startInEditor = true)
+        var deliver: ((TradeImageSource?) -> Unit)? = null
+        journal.pickPhoto { callback -> deliver = callback; true }
+        journal.cancelEditing()
+        assertFalse(journal.uiState.value.isEditorOpen)
+
+        journal.startCreating()
+        checkNotNull(deliver)(TradeImageSource { byteArrayOf(1).inputStream() })
+        runCurrent()
+        assertTrue(journal.uiState.value.editor?.draft?.photos.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `symbol search is case insensitive and does not constrain custom symbols`() {
+        assertEquals(listOf("XAUUSD"), symbolSuggestions(" xAu "))
+        assertTrue(symbolSuggestions("usd").first().startsWith("USD"))
+        assertTrue(symbolSuggestions("ES1!").isEmpty())
+        assertEquals("ES1!", TradeDraft(symbol = "ES1!").details(null).symbol)
+    }
+
+    private fun journalOwner() = object : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
     }
 
     private fun savedTrade(id: Long, result: TradeFinalResult): SavedTrade = SavedTrade(
@@ -395,6 +654,7 @@ private class JournalTestRepository : TradeRepository {
     val createdTrades = mutableListOf<CompletedTrade>()
     val updatedTrades = mutableListOf<SavedTrade>()
     val deletedIds = mutableListOf<TradeId>()
+    val copiedImages = mutableListOf<TradeImageSource>()
     val observationErrors = mutableMapOf<LocalDate, Throwable>()
     var createCallCount = 0
     var updateCallCount = 0
@@ -427,6 +687,10 @@ private class JournalTestRepository : TradeRepository {
 
     override suspend fun getTrade(id: TradeId): SavedTrade? =
         storedTrades.values.flatten().firstOrNull { it.id == id }
+
+    override suspend fun createTrade(trade: CompletedTrade, imagesToCopy: List<TradeImageSource>): TradeId {
+        return createTrade(trade).also { copiedImages.addAll(imagesToCopy) }
+    }
 
     override suspend fun createTrade(trade: CompletedTrade): TradeId {
         createCallCount += 1

@@ -43,6 +43,7 @@ fun AppLockRoute(
         state = state,
         biometricAvailability = biometricAvailability,
         onPinChanged = viewModel::updatePin,
+        onNewPinChanged = viewModel::updateNewPin,
         onConfirmationChanged = viewModel::updateConfirmation,
         onSetupPin = viewModel::setupPin,
         onUnlockWithPin = viewModel::unlockWithPin,
@@ -56,6 +57,11 @@ fun AppLockRoute(
         onShowRecovery = viewModel::showRecoveryInformation,
         onDismissRecovery = viewModel::dismissRecoveryInformation,
         onLockNow = viewModel::lockNow,
+        onShowChangePin = viewModel::showChangePin,
+        onShowDisablePin = viewModel::showDisablePin,
+        onShowLockStatus = viewModel::showLockStatus,
+        onChangePin = viewModel::changePin,
+        onDisablePin = viewModel::disablePin,
         onCancel = {
             viewModel.cancelEntry()
             onCancel()

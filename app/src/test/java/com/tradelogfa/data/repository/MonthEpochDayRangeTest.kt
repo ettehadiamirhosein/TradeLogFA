@@ -40,4 +40,13 @@ class MonthEpochDayRangeTest {
         assertEquals(LocalDate.of(1969, 12, 1).toEpochDay(), range.startInclusive)
         assertEquals(0L, range.endExclusive)
     }
+
+    @Test
+    fun `last Gregorian month can still be queried by its exclusive epoch boundary`() {
+        val month = YearMonth.from(LocalDate.MAX)
+        val range = month.toEpochDayRange()
+
+        assertEquals(month.atDay(1).toEpochDay(), range.startInclusive)
+        assertEquals(LocalDate.MAX.toEpochDay() + 1L, range.endExclusive)
+    }
 }

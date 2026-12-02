@@ -117,6 +117,50 @@ class LocalAppLockRepository internal constructor(
         }
     }
 
+    override suspend fun changePin(
+        currentPin: CharArray,
+        newPin: CharArray,
+    ): AppLockOperationResult {
+        val normalizedCurrentPin = normalizePin(currentPin)
+        val normalizedNewPin = normalizePin(newPin)
+        if (normalizedCurrentPin == null || normalizedNewPin == null) {
+            normalizedCurrentPin?.fill('\u0000')
+            normalizedNewPin?.fill('\u0000')
+            currentPin.fill('\u0000')
+            newPin.fill('\u0000')
+            return AppLockOperationResult.InvalidPinFormat
+        }
+        return try {
+            withContext(ioDispatcher) {
+                operationMutex.withLock {
+                    when (val stored = credentialStore.load()) {
+                        StoredPinCredentialResult.Missing -> AppLockOperationResult.NotConfigured
+                        StoredPinCredentialResult.Corrupted ->
+                            AppLockOperationResult.RecoveryRequired
+
+                        is StoredPinCredentialResult.Present -> {
+                            val verification = verify(normalizedCurrentPin, stored.credential)
+                            if (verification == AppLockOperationResult.Success) {
+                                createCredential(normalizedNewPin)
+                            } else {
+                                verification
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            storageFailure()
+        } finally {
+            normalizedCurrentPin.fill('\u0000')
+            normalizedNewPin.fill('\u0000')
+            currentPin.fill('\u0000')
+            newPin.fill('\u0000')
+        }
+    }
+
     private fun createCredential(pin: CharArray): AppLockOperationResult {
         val salt = saltGenerator.create(SALT_BYTES)
         val verifier = pinKdf.derive(pin, salt, pinKdf.defaultIterations)

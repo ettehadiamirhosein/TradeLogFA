@@ -9,8 +9,13 @@ import com.tradelogfa.domain.model.CompletedTrade
 import com.tradelogfa.domain.model.FinalResultType
 import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
+import com.tradelogfa.domain.model.TradeDetails
+import com.tradelogfa.domain.model.TradeDirection
 import com.tradelogfa.domain.model.TradeFinalResult
 import com.tradelogfa.domain.model.TradeId
+import com.tradelogfa.domain.model.TradeImageId
+import com.tradelogfa.domain.model.TradeSession
+import com.tradelogfa.domain.model.TradeSetup
 import java.time.LocalDate
 
 @Entity(
@@ -31,6 +36,22 @@ data class TradeEntity(
     val resultType: FinalResultType,
     @ColumnInfo(name = "result_level")
     val resultLevel: Int?,
+    val symbol: String? = null,
+    val direction: String? = null,
+    @ColumnInfo(name = "timeframe_minutes")
+    val timeframeMinutes: Int? = null,
+    val session: String? = null,
+    val setups: String? = null,
+    @ColumnInfo(name = "market_conditions")
+    val marketConditions: String? = null,
+    @ColumnInfo(name = "entry_reason")
+    val entryReason: String? = null,
+    val mistakes: String? = null,
+    val strengths: String? = null,
+    val lesson: String? = null,
+    val description: String? = null,
+    @ColumnInfo(name = "image_ids")
+    val imageIds: String? = null,
 ) {
     init {
         require(id >= 0) { "A trade entity ID cannot be negative." }
@@ -69,6 +90,18 @@ internal fun CompletedTrade.toEntity(id: Long = 0): TradeEntity = TradeEntity(
     journalDateEpochDay = journalDate.value.toEpochDay(),
     resultType = finalResult.type,
     resultLevel = finalResult.level,
+    symbol = details.symbol,
+    direction = details.direction?.storageCode,
+    timeframeMinutes = details.timeframeMinutes,
+    session = details.session?.storageCode,
+    setups = details.setups.sortedBy { it.storageCode }.encode { it.storageCode },
+    marketConditions = details.marketConditions,
+    entryReason = details.entryReason,
+    mistakes = details.mistakes,
+    strengths = details.strengths,
+    lesson = details.lesson,
+    description = details.description,
+    imageIds = details.imageIds.encode { it.value },
 )
 
 internal fun SavedTrade.toEntity(): TradeEntity = trade.toEntity(id.value)
@@ -78,5 +111,24 @@ internal fun TradeEntity.toDomain(): SavedTrade = SavedTrade(
     trade = CompletedTrade(
         journalDate = GregorianJournalDate(LocalDate.ofEpochDay(journalDateEpochDay)),
         finalResult = TradeFinalResult(resultType, resultLevel),
+        details = TradeDetails(
+            symbol = symbol,
+            direction = direction?.let { code -> TradeDirection.entries.single { it.storageCode == code } },
+            timeframeMinutes = timeframeMinutes,
+            session = session?.let { code -> TradeSession.entries.single { it.storageCode == code } },
+            setups = setups?.split(',').orEmpty().map { code ->
+                TradeSetup.entries.single { it.storageCode == code }
+            }.toSet(),
+            marketConditions = marketConditions,
+            entryReason = entryReason,
+            mistakes = mistakes,
+            strengths = strengths,
+            lesson = lesson,
+            description = description,
+            imageIds = imageIds?.split(',').orEmpty().map(::TradeImageId),
+        ),
     ),
 )
+
+private fun <T> List<T>.encode(code: (T) -> String): String? =
+    takeIf { it.isNotEmpty() }?.joinToString(",", transform = code)

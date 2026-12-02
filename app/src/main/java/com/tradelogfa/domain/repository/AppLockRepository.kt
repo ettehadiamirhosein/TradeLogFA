@@ -11,5 +11,10 @@ interface AppLockRepository {
 
     suspend fun verifyPin(pin: CharArray): AppLockOperationResult
 
+    suspend fun changePin(
+        currentPin: CharArray,
+        newPin: CharArray,
+    ): AppLockOperationResult
+
     suspend fun removePin(currentPin: CharArray): AppLockOperationResult
 }

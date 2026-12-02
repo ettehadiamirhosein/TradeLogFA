@@ -29,18 +29,20 @@ import kotlinx.coroutines.flow.update
 class CalendarViewModel(
     private val tradeRepository: TradeRepository,
     initialMonth: YearMonth = YearMonth.now(),
+    initialDate: LocalDate? = null,
 ) : ViewModel() {
     private val selection = MutableStateFlow(
         CalendarSelection(
             selectedMonth = initialMonth,
-            selectedDate = null,
+            selectedDate = initialDate?.takeIf { YearMonth.from(it) == initialMonth },
         ),
     )
 
-    private val monthLoadState = selection
-        .map { it.selectedMonth }
-        .distinctUntilChanged()
-        .flatMapLatest(::observeMonth)
+    private val retryAttempt = MutableStateFlow(0)
+    private val monthLoadState = combine(
+        selection.map { it.selectedMonth }.distinctUntilChanged(),
+        retryAttempt,
+    ) { month, _ -> month }.flatMapLatest(::observeMonth)
 
     val uiState: StateFlow<CalendarUiState> = combine(
         selection,
@@ -49,7 +51,7 @@ class CalendarViewModel(
     ).stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = CalendarUiState(selectedMonth = initialMonth),
+        initialValue = CalendarUiState(initialMonth, selection.value.selectedDate),
     )
 
     fun previousMonth() {
@@ -62,6 +64,14 @@ class CalendarViewModel(
 
     fun selectMonth(month: YearMonth) {
         selection.update { current -> current.withMonth(month) }
+    }
+
+    fun showDate(date: LocalDate) {
+        selection.value = CalendarSelection(YearMonth.from(date), date)
+    }
+
+    fun retry() {
+        retryAttempt.update { it + 1 }
     }
 
     fun selectDay(date: LocalDate?) {

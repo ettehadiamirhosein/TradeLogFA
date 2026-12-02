@@ -6,6 +6,7 @@ import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeFinalResult
 import com.tradelogfa.domain.model.TradeId
+import com.tradelogfa.domain.model.TradeImageId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
@@ -78,6 +79,20 @@ class LegacyTradeImportTest {
             legacyImportPreview(listOf(original)),
             legacyImportPreview(listOf(savedTrade(1, day = 1, level = 3))),
         )
+    }
+
+    @Test
+    fun `consent rejects an edit that only changes advanced details or photos`() {
+        val original = savedTrade(1, day = 1, level = 2)
+        val preview = legacyImportPreview(listOf(original))
+        val consent = LegacyImportConsent.afterExplicitUserConfirmation(AuthUserId("account-a"), preview)
+        val changed = original.copy(trade = original.trade.copy(details = original.trade.details.copy(description = "تغییر|\n")))
+        val withPhoto = original.copy(trade = original.trade.copy(details = original.trade.details.copy(
+            imageIds = listOf(TradeImageId("10000000-0000-0000-0000-000000000001")),
+        )))
+
+        assertEquals(LegacyImportDecision.SourceChanged, decideLegacyImport(consent, listOf(changed), emptyList()))
+        assertEquals(LegacyImportDecision.SourceChanged, decideLegacyImport(consent, listOf(withPhoto), emptyList()))
     }
 }
 

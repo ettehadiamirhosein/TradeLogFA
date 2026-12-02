@@ -1,0 +1,119 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "a20d0f77f25b1345f5ad05564b03722e",
+    "entities": [
+      {
+        "tableName": "completed_trades",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `journal_date_epoch_day` INTEGER NOT NULL, `result_type` TEXT NOT NULL, `result_level` INTEGER, `symbol` TEXT, `direction` TEXT, `timeframe_minutes` INTEGER, `session` TEXT, `setups` TEXT, `market_conditions` TEXT, `entry_reason` TEXT, `mistakes` TEXT, `strengths` TEXT, `lesson` TEXT, `description` TEXT, `image_ids` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "journalDateEpochDay",
+            "columnName": "journal_date_epoch_day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resultType",
+            "columnName": "result_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "resultLevel",
+            "columnName": "result_level",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "symbol",
+            "columnName": "symbol",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "direction",
+            "columnName": "direction",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "timeframeMinutes",
+            "columnName": "timeframe_minutes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "session",
+            "columnName": "session",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "setups",
+            "columnName": "setups",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "marketConditions",
+            "columnName": "market_conditions",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "entryReason",
+            "columnName": "entry_reason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mistakes",
+            "columnName": "mistakes",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "strengths",
+            "columnName": "strengths",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lesson",
+            "columnName": "lesson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "description",
+            "columnName": "description",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "imageIds",
+            "columnName": "image_ids",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_completed_trades_journal_date",
+            "unique": false,
+            "columnNames": [
+              "journal_date_epoch_day"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_completed_trades_journal_date` ON `${TABLE_NAME}` (`journal_date_epoch_day`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a20d0f77f25b1345f5ad05564b03722e')"
+    ]
+  }
+}

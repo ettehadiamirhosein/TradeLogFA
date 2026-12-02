@@ -97,6 +97,19 @@ internal fun legacyImportPreview(trades: List<SavedTrade>): LegacyImportPreview 
             append('\n')
         }
         digest.update(canonicalLine.toByteArray(StandardCharsets.UTF_8))
+        with(trade.details) {
+            // Length prefixes keep Persian prose (including newlines and delimiters) unambiguous.
+            listOf(
+                symbol, direction?.storageCode, timeframeMinutes?.toString(), session?.storageCode,
+                setups.map { it.storageCode }.sorted().joinToString(","),
+                marketConditions, entryReason, mistakes, strengths, lesson, description,
+                imageIds.joinToString(",") { it.value },
+            ).forEach { value ->
+                val bytes = value?.toByteArray(StandardCharsets.UTF_8)
+                digest.update("${bytes?.size ?: -1}:".toByteArray(StandardCharsets.UTF_8))
+                if (bytes != null) digest.update(bytes)
+            }
+        }
     }
     return LegacyImportPreview(
         tradeCount = trades.size,

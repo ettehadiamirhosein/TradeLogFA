@@ -17,6 +17,7 @@ fun AuthRoute(
     activity: Activity,
     viewModel: AuthViewModel,
     googleCredentialAuthAdapter: GoogleCredentialAuthAdapter,
+    onReturnToLocal: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val serverClientId = stringResource(R.string.default_web_client_id)
@@ -56,5 +57,6 @@ fun AuthRoute(
         onShowLogin = viewModel::showLogin,
         onShowRegister = viewModel::showRegister,
         onShowForgotPassword = viewModel::showForgotPassword,
+        onReturnToLocal = onReturnToLocal,
     )
 }

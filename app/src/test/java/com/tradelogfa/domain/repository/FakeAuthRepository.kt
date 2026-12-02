@@ -26,6 +26,8 @@ internal class FakeAuthRepository(
         private set
     var passwordResetAttempts: Int = 0
         private set
+    var signOutAttempts: Int = 0
+        private set
 
     fun emitSession(session: AuthSession) {
         mutableSession.value = session
@@ -65,8 +67,11 @@ internal class FakeAuthRepository(
         return nextUnitResult
     }
 
-    override suspend fun signOut(): AuthResult<Unit> = nextUnitResult.also { result ->
-        if (result is AuthResult.Success) mutableSession.value = AuthSession.SignedOut
+    override suspend fun signOut(): AuthResult<Unit> {
+        signOutAttempts += 1
+        return nextUnitResult.also { result ->
+            if (result is AuthResult.Success) mutableSession.value = AuthSession.SignedOut
+        }
     }
 
     private fun applyUserResult(result: AuthResult<AuthUser>): AuthResult<AuthUser> =

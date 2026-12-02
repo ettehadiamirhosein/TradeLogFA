@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 interface AccountTradeStore : Closeable {
     val accountId: AuthUserId
@@ -28,10 +30,24 @@ fun interface AccountTradeStoreFactory {
     suspend fun open(accountId: AuthUserId): AccountTradeStore
 }
 
+class AccountSessionSafetyLatch {
+    private val safe = AtomicBoolean(true)
+
+    fun isSafe(): Boolean = safe.get()
+
+    fun markUnsafe() {
+        safe.set(false)
+    }
+}
+
 sealed interface AccountTradeSessionState {
     data object ResolvingAuth : AccountTradeSessionState
 
     data object SignedOut : AccountTradeSessionState
+
+    data class AwaitingEmailVerification(
+        val accountId: AuthUserId,
+    ) : AccountTradeSessionState
 
     data class Opening(val accountId: AuthUserId) : AccountTradeSessionState
 
@@ -49,9 +65,12 @@ class AccountTradeSessionManager(
     authRepository: AuthRepository,
     private val storeFactory: AccountTradeStoreFactory,
     scope: CoroutineScope,
+    private val beforeStoreClose: suspend (AuthUserId) -> Unit = {},
+    private val safetyLatch: AccountSessionSafetyLatch = AccountSessionSafetyLatch(),
 ) : Closeable {
     private val lock = Any()
     private val closed = AtomicBoolean(false)
+    private val transitionMutex = Mutex()
     private val mutableState = MutableStateFlow<AccountTradeSessionState>(
         AccountTradeSessionState.ResolvingAuth,
     )
@@ -71,12 +90,17 @@ class AccountTradeSessionManager(
         synchronized(lock) {
             mutableState.value = AccountTradeSessionState.Closed
         }
-        closeActiveStore()
+        closeActiveStoreImmediately()
     }
 
-    private suspend fun transitionTo(target: AccountTarget) {
+    suspend fun suspendAccess(): Boolean = transitionMutex.withLock {
+        updateState(AccountTradeSessionState.SignedOut)
+        !closeActiveStoreForTransition()
+    }
+
+    private suspend fun transitionTo(target: AccountTarget) = transitionMutex.withLock {
         updateState(target.transitionState())
-        val closeFailed = closeActiveStore()
+        val closeFailed = closeActiveStoreForTransition()
         if (closeFailed || closed.get()) {
             updateState(AccountTradeSessionState.Failed(target.accountIdOrNull()))
             return
@@ -85,6 +109,7 @@ class AccountTradeSessionManager(
         when (target) {
             AccountTarget.Resolving,
             AccountTarget.SignedOut,
+            is AccountTarget.Unverified,
             -> Unit
 
             is AccountTarget.SignedIn -> openStore(target.accountId)
@@ -92,6 +117,10 @@ class AccountTradeSessionManager(
     }
 
     private suspend fun openStore(accountId: AuthUserId) {
+        if (!safetyLatch.isSafe()) {
+            updateState(AccountTradeSessionState.Failed(accountId))
+            return
+        }
         updateState(AccountTradeSessionState.Opening(accountId))
         var pendingStore: AccountTradeStore? = null
         try {
@@ -119,20 +148,49 @@ class AccountTradeSessionManager(
             try {
                 pendingStore?.close()
             } catch (_: Exception) {
+                safetyLatch.markUnsafe()
                 updateState(AccountTradeSessionState.Failed(accountId))
             }
         }
     }
 
-    private fun closeActiveStore(): Boolean {
+    private suspend fun closeActiveStoreForTransition(): Boolean {
+        val store = synchronized(lock) {
+            activeStore
+        }
+        var consumerCloseFailed = false
+        if (store != null) {
+            try {
+                beforeStoreClose(store.accountId)
+            } catch (_: Exception) {
+                consumerCloseFailed = true
+            }
+        }
+        val storeClosed = try {
+            store?.close()
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (storeClosed) {
+            synchronized(lock) {
+                if (activeStore === store) activeStore = null
+            }
+        }
+        val failed = consumerCloseFailed || !storeClosed
+        if (failed) safetyLatch.markUnsafe()
+        return failed
+    }
+
+    private fun closeActiveStoreImmediately() {
         val store = synchronized(lock) {
             activeStore.also { activeStore = null }
         }
-        return try {
+        try {
             store?.close()
-            false
         } catch (_: Exception) {
-            true
+            safetyLatch.markUnsafe()
+            // Closing is best-effort during final manager disposal; no new store is opened.
         }
     }
 
@@ -148,13 +206,19 @@ private sealed interface AccountTarget {
 
     data object SignedOut : AccountTarget
 
+    data class Unverified(val accountId: AuthUserId) : AccountTarget
+
     data class SignedIn(val accountId: AuthUserId) : AccountTarget
 }
 
 private fun AuthSession.toAccountTarget(): AccountTarget = when (this) {
     AuthSession.Resolving -> AccountTarget.Resolving
     AuthSession.SignedOut -> AccountTarget.SignedOut
-    is AuthSession.SignedIn -> AccountTarget.SignedIn(user.id)
+    is AuthSession.SignedIn -> if (user.isEmailVerified) {
+        AccountTarget.SignedIn(user.id)
+    } else {
+        AccountTarget.Unverified(user.id)
+    }
 }
 
 private fun AccountTarget.accountIdOrNull(): AuthUserId? = when (this) {
@@ -162,11 +226,15 @@ private fun AccountTarget.accountIdOrNull(): AuthUserId? = when (this) {
     AccountTarget.SignedOut,
     -> null
 
+    is AccountTarget.Unverified -> accountId
     is AccountTarget.SignedIn -> accountId
 }
 
 private fun AccountTarget.transitionState(): AccountTradeSessionState = when (this) {
     AccountTarget.Resolving -> AccountTradeSessionState.ResolvingAuth
     AccountTarget.SignedOut -> AccountTradeSessionState.SignedOut
+    is AccountTarget.Unverified ->
+        AccountTradeSessionState.AwaitingEmailVerification(accountId)
+
     is AccountTarget.SignedIn -> AccountTradeSessionState.Opening(accountId)
 }

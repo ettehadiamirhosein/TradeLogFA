@@ -16,4 +16,7 @@ data class CalendarUiState(
     val monthlyScore: Long = 0L,
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
-)
+) {
+    val monthlyTradeCount: Long
+        get() = daySummaries.values.fold(0L) { count, day -> Math.addExact(count, day.tradeCount.toLong()) }
+}

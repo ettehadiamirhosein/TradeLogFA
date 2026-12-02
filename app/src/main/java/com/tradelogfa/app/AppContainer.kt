@@ -2,7 +2,10 @@ package com.tradelogfa.app
 
 import android.content.Context
 import androidx.credentials.CredentialManager
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.tradelogfa.app.account.AccountTradeStoreFactory
+import com.tradelogfa.app.account.AccountSessionSafetyLatch
 import com.tradelogfa.app.account.LegacyTradeImporter
 import com.tradelogfa.app.security.AppLockController
 import com.tradelogfa.data.account.RoomAccountTradeStoreFactory
@@ -11,12 +14,12 @@ import com.tradelogfa.data.account.SharedPreferencesAccountVaultRegistry
 import com.tradelogfa.data.auth.CredentialManagerStateClearer
 import com.tradelogfa.data.auth.FirebaseAuthRepository
 import com.tradelogfa.data.auth.GoogleCredentialAuthAdapter
+import com.tradelogfa.data.local.TradeImageFiles
 import com.tradelogfa.data.local.TradeLogDatabase
 import com.tradelogfa.data.repository.RoomTradeRepository
 import com.tradelogfa.data.security.AndroidBiometricAuthenticator
 import com.tradelogfa.data.security.LocalAppLockRepository
 import com.tradelogfa.data.security.SharedPreferencesPinCredentialStore
-import com.google.firebase.auth.FirebaseAuth
 import com.tradelogfa.domain.repository.AuthRepository
 import com.tradelogfa.domain.repository.AppLockRepository
 import com.tradelogfa.domain.repository.TradeRepository
@@ -37,8 +40,13 @@ class AppContainer(context: Context) {
         CredentialManager.create(applicationContext)
     }
 
+    val accountSessionSafetyLatch = AccountSessionSafetyLatch()
+
     val tradeRepository: TradeRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        RoomTradeRepository(database.tradeDao())
+        RoomTradeRepository(
+            database.tradeDao(),
+            TradeImageFiles.forDatabase(applicationContext, TradeLogDatabase.LEGACY_DATABASE_NAME),
+        )
     }
 
     val accountTradeStoreFactory: AccountTradeStoreFactory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -52,6 +60,9 @@ class AppContainer(context: Context) {
             vaultRegistry = accountVaultRegistry,
         )
     }
+
+    internal val isAccountAuthConfigured: Boolean
+        get() = FirebaseApp.getApps(applicationContext).any { it.name == FirebaseApp.DEFAULT_APP_NAME }
 
     val authRepository: AuthRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         FirebaseAuthRepository(

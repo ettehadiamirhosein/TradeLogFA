@@ -143,6 +143,28 @@ class LocalAppLockRepositoryTest {
         )
         assertEquals(StoredPinCredentialResult.Missing, store.load())
     }
+
+    @Test
+    fun `changing PIN requires current PIN and replaces verifier`() = runTest {
+        val clock = MutableLockClock(1_000L)
+        val store = InMemoryPinCredentialStore()
+        val repository = repository(store, clock)
+        repository.setupPin("123456".toCharArray())
+
+        assertEquals(
+            AppLockOperationResult.Success,
+            repository.changePin("123456".toCharArray(), "654321".toCharArray()),
+        )
+        assertEquals(
+            AppLockOperationResult.IncorrectPin,
+            repository.verifyPin("123456".toCharArray()),
+        )
+        clock.now = 2_000L
+        assertEquals(
+            AppLockOperationResult.Success,
+            repository.verifyPin("654321".toCharArray()),
+        )
+    }
 }
 
 private fun repository(

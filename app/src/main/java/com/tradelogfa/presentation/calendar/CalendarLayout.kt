@@ -75,20 +75,21 @@ internal fun calendarWeeks(month: YearMonth): List<List<LocalDate?>> {
 }
 
 internal fun formatGregorianMonth(month: YearMonth): String =
-    "${persianGregorianMonthNames[month.monthValue - 1]} ${month.year} میلادی"
+    "${persianGregorianMonthNames[month.monthValue - 1]} ${month.year}"
 
 internal fun formatGregorianDate(date: LocalDate): String =
-    "${date.dayOfMonth} ${persianGregorianMonthNames[date.monthValue - 1]} ${date.year} میلادی"
+    "${date.dayOfMonth} ${persianGregorianMonthNames[date.monthValue - 1]} ${date.year}"
 
 internal fun formatCompactJalaliDate(date: JalaliDate): String =
     "${date.dayOfMonth.toPersianDigits()} ${shortJalaliMonthNames[date.month - 1]}"
 
 internal fun formatJalaliDate(date: JalaliDate): String =
     "${date.dayOfMonth.toPersianDigits()} ${jalaliMonthNames[date.month - 1]} " +
-        "${date.year.toPersianDigits()} هجری شمسی"
+        "${date.year.toPersianDigits()} هجری"
 
 internal fun formatScore(score: Long): String = when {
     score > 0L -> "+$score"
+    score < 0L -> score.toString().replace('-', '−')
     else -> score.toString()
 }
 

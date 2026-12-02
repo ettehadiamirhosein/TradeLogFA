@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -106,6 +107,95 @@ class AccountTradeSessionManagerTest {
         )
         manager.close()
     }
+
+    @Test
+    fun `unverified account never opens an account database`() = runTest {
+        val unverifiedUser = authUser("account-a", verified = false)
+        val authRepository = authRepository(AuthSession.SignedIn(unverifiedUser))
+        val storeFactory = RecordingStoreFactory()
+        val manager = AccountTradeSessionManager(authRepository, storeFactory, backgroundScope)
+
+        runCurrent()
+
+        assertEquals(
+            AccountTradeSessionState.AwaitingEmailVerification(unverifiedUser.id),
+            manager.state.value,
+        )
+        assertTrue(storeFactory.events.isEmpty())
+        manager.close()
+    }
+
+    @Test
+    fun `account consumers close before old database and new database open`() = runTest {
+        val authRepository = authRepository(AuthSession.SignedOut)
+        val storeFactory = RecordingStoreFactory()
+        val manager = AccountTradeSessionManager(
+            authRepository = authRepository,
+            storeFactory = storeFactory,
+            scope = backgroundScope,
+            beforeStoreClose = { accountId ->
+                storeFactory.events += "consumers:${accountId.value}"
+            },
+        )
+        runCurrent()
+
+        authRepository.emitSession(AuthSession.SignedIn(authUser("account-a")))
+        runCurrent()
+        authRepository.emitSession(AuthSession.SignedIn(authUser("account-b")))
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                "open:account-a",
+                "consumers:account-a",
+                "close:account-a",
+                "open:account-b",
+            ),
+            storeFactory.events,
+        )
+        manager.close()
+    }
+
+    @Test
+    fun `failed database close is retained and retried before logout can continue`() = runTest {
+        val authRepository = authRepository(AuthSession.SignedOut)
+        val storeFactory = RecordingStoreFactory()
+        val safetyLatch = AccountSessionSafetyLatch()
+        val manager = AccountTradeSessionManager(
+            authRepository,
+            storeFactory,
+            backgroundScope,
+            safetyLatch = safetyLatch,
+        )
+        runCurrent()
+        authRepository.emitSession(AuthSession.SignedIn(authUser("account-a")))
+        runCurrent()
+        storeFactory.closeFailuresRemaining[AuthUserId("account-a")] = 1
+
+        assertFalse(manager.suspendAccess())
+        assertFalse(safetyLatch.isSafe())
+        assertTrue(manager.suspendAccess())
+
+        assertEquals(
+            listOf("open:account-a", "close:account-a", "close:account-a"),
+            storeFactory.events,
+        )
+        manager.close()
+
+        val nextManager = AccountTradeSessionManager(
+            authRepository,
+            storeFactory,
+            backgroundScope,
+            safetyLatch = safetyLatch,
+        )
+        authRepository.emitSession(AuthSession.SignedIn(authUser("account-b")))
+        runCurrent()
+        assertEquals(
+            AccountTradeSessionState.Failed(AuthUserId("account-b")),
+            nextManager.state.value,
+        )
+        nextManager.close()
+    }
 }
 
 private fun authRepository(initialSession: AuthSession): FakeAuthRepository =
@@ -124,22 +214,37 @@ private fun authUser(id: String, verified: Boolean = true): AuthUser = AuthUser(
 private class RecordingStoreFactory : AccountTradeStoreFactory {
     val events = mutableListOf<String>()
     var failFor: AuthUserId? = null
+    val closeFailuresRemaining = mutableMapOf<AuthUserId, Int>()
 
     override suspend fun open(accountId: AuthUserId): AccountTradeStore {
         events += "open:${accountId.value}"
         if (accountId == failFor) error("Configured account open failure")
-        return RecordingStore(accountId, events)
+        return RecordingStore(
+            accountId = accountId,
+            events = events,
+            shouldFailClose = {
+                val remaining = closeFailuresRemaining[accountId] ?: 0
+                if (remaining > 0) {
+                    closeFailuresRemaining[accountId] = remaining - 1
+                    true
+                } else {
+                    false
+                }
+            },
+        )
     }
 }
 
 private class RecordingStore(
     override val accountId: AuthUserId,
     private val events: MutableList<String>,
+    private val shouldFailClose: () -> Boolean,
 ) : AccountTradeStore {
     override val tradeRepository: TradeRepository = EmptyTradeRepository
 
     override fun close() {
         events += "close:${accountId.value}"
+        if (shouldFailClose()) error("Configured close failure")
     }
 }
 

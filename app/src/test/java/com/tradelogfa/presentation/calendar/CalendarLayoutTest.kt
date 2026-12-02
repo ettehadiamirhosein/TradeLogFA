@@ -57,18 +57,28 @@ class CalendarLayoutTest {
     }
 
     @Test
-    fun `Gregorian labels and score signs are explicit`() {
-        assertEquals("نوامبر 2026 میلادی", formatGregorianMonth(YearMonth.of(2026, 11)))
+    fun `Gregorian date parts and score signs are preserved without a calendar suffix`() {
+        assertEquals("نوامبر 2026", formatGregorianMonth(YearMonth.of(2026, 11)))
+        assertEquals("2 نوامبر 2026", formatGregorianDate(LocalDate.of(2026, 11, 2)))
         assertEquals("+3", formatScore(3L))
         assertEquals("0", formatScore(0L))
-        assertEquals("-2", formatScore(-2L))
+        assertEquals("−2", formatScore(-2L))
+        assertEquals("−9223372036854775808", formatScore(Long.MIN_VALUE))
     }
 
     @Test
-    fun `Jalali labels use Persian digits and explicit calendar name`() {
+    fun `Jalali labels preserve month and Persian digits without the requested word`() {
         val date = JalaliDate(year = 1403, month = 1, dayOfMonth = 1)
 
         assertEquals("۱ فرو", formatCompactJalaliDate(date))
-        assertEquals("۱ فروردین ۱۴۰۳ هجری شمسی", formatJalaliDate(date))
+        assertEquals("۱ فروردین ۱۴۰۳ هجری", formatJalaliDate(date))
+    }
+
+    @Test
+    fun `unrepresentable Jalali label does not block the Gregorian day`() {
+        val converter = JalaliDateConverter { throw ArithmeticException("Date out of range") }
+
+        assertNull(converter.convertForDisplay(LocalDate.MAX))
+        assertEquals(LocalDate.MAX, calendarWeeks(YearMonth.from(LocalDate.MAX)).flatten().filterNotNull().last())
     }
 }

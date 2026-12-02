@@ -1,9 +1,9 @@
 package com.tradelogfa.data.account
 
 import android.content.Context
-import androidx.room.Room
 import com.tradelogfa.app.account.AccountTradeStore
 import com.tradelogfa.app.account.AccountTradeStoreFactory
+import com.tradelogfa.data.local.TradeImageFiles
 import com.tradelogfa.data.local.TradeLogDatabase
 import com.tradelogfa.data.repository.RoomTradeRepository
 import com.tradelogfa.domain.model.AuthUserId
@@ -26,6 +26,7 @@ class RoomAccountTradeStoreFactory(
             RoomAccountTradeStore(
                 accountId = accountId,
                 database = database,
+                imageFiles = TradeImageFiles.forDatabase(applicationContext, accountDatabaseName(vaultId)),
             )
         }
 }
@@ -33,8 +34,9 @@ class RoomAccountTradeStoreFactory(
 private class RoomAccountTradeStore(
     override val accountId: AuthUserId,
     private val database: TradeLogDatabase,
+    imageFiles: TradeImageFiles,
 ) : AccountTradeStore {
-    override val tradeRepository: TradeRepository = RoomTradeRepository(database.tradeDao())
+    override val tradeRepository: TradeRepository = RoomTradeRepository(database.tradeDao(), imageFiles)
 
     override fun close() {
         database.close()
@@ -44,11 +46,7 @@ private class RoomAccountTradeStore(
 internal fun openAccountDatabase(
     context: Context,
     vaultId: AccountVaultId,
-): TradeLogDatabase = Room.databaseBuilder(
-    context.applicationContext,
-    TradeLogDatabase::class.java,
-    accountDatabaseName(vaultId),
-).build()
+): TradeLogDatabase = TradeLogDatabase.open(context, accountDatabaseName(vaultId))
 
 internal fun accountDatabaseName(vaultId: AccountVaultId): String =
     "trade_log_account_${vaultId.value}.db"

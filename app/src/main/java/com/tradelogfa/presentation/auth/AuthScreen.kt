@@ -62,6 +62,7 @@ fun AuthScreen(
     onShowLogin: () -> Unit,
     onShowRegister: () -> Unit,
     onShowForgotPassword: () -> Unit,
+    onReturnToLocal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -85,6 +86,13 @@ fun AuthScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
+                    TextButton(
+                        onClick = onReturnToLocal,
+                        modifier = Modifier.align(Alignment.Start),
+                        enabled = !state.isSubmitting,
+                    ) {
+                        Text(stringResource(R.string.app_lock_return_to_journal))
+                    }
                     AuthBrandHeader()
                     Card(
                         modifier = Modifier.fillMaxWidth(),
