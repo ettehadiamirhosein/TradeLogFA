@@ -50,25 +50,7 @@ internal class TradeImageFiles private constructor(private val directory: File) 
         Files.createDirectories(directory.toPath())
         val pending = File.createTempFile(".image-", ".tmp", directory)
         try {
-            source.open().use { input ->
-                FileOutputStream(pending).use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var total = 0L
-                    while (true) {
-                        checkActive()
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > MAX_BYTES) throw IOException("Trade image is too large.")
-                        output.write(buffer, 0, count)
-                    }
-                    output.fd.sync()
-                }
-            }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(pending.path, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Unreadable trade image.")
-            checkActive()
+            copyValidatedTradeImage(source, pending, checkActive)
             // Move within the same directory, without replace; a partial copy is never referenced by Room.
             Files.move(pending.toPath(), file(id).toPath())
         } finally {
@@ -77,13 +59,35 @@ internal class TradeImageFiles private constructor(private val directory: File) 
     }
 
     companion object {
-        private const val MAX_BYTES = TradeDetails.MAX_IMAGE_MIB * 1024L * 1024L
-
         fun forDatabase(context: Context, name: String): TradeImageFiles {
             require(name.matches(Regex("[A-Za-z0-9_.-]+\\.db"))) { "Invalid journal database name." }
             return TradeImageFiles(File(context.noBackupFilesDir, "trade-images/$name"))
         }
     }
+}
+
+internal fun copyValidatedTradeImage(source: TradeImageSource, destination: File, checkActive: () -> Unit): String? {
+    val maxBytes = TradeDetails.MAX_IMAGE_MIB * 1024L * 1024L
+    source.open().use { input ->
+        FileOutputStream(destination).use { output ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            var total = 0L
+            while (true) {
+                checkActive()
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > maxBytes) throw IOException("Trade image is too large.")
+                output.write(buffer, 0, count)
+            }
+            output.fd.sync()
+        }
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(destination.path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Unreadable trade image.")
+    checkActive()
+    return bounds.outMimeType
 }
 
 private fun File.sha256(): ByteArray = inputStream().use { input ->

@@ -3,6 +3,7 @@ package com.tradelogfa.presentation.journal
 import com.tradelogfa.domain.model.FinalResultType
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeId
+import com.tradelogfa.domain.repository.OnlineTradeFailure
 import java.time.LocalDate
 
 internal data class JournalUiState(
@@ -24,6 +25,7 @@ internal data class JournalUiState(
     val loadErrorMessage: String? = null,
     val submissionErrorMessage: String? = null,
     val deleteErrorMessage: String? = null,
+    val onlineWriteFailure: OnlineTradeFailure? = null,
     val writeSuccess: JournalWriteSuccess? = null,
 ) {
     val isEditorOpen: Boolean get() = editor != null

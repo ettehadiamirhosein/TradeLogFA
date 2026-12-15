@@ -1,0 +1,5 @@
+# Copy to supabase.properties and set both values.
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_PUBLISHABLE_KEY=
+# Optional: enable native Google Sign-In with the OAuth Web Client ID.
+SUPABASE_GOOGLE_WEB_CLIENT_ID=

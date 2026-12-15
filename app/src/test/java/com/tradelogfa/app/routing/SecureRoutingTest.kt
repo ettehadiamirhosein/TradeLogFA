@@ -122,7 +122,7 @@ class SecureRoutingTest {
     }
 
     @Test
-    fun `logout request removes journal before Firebase session callback`() {
+    fun `logout request removes journal before auth session callback`() {
         val user = authUser("account-a")
 
         assertEquals(

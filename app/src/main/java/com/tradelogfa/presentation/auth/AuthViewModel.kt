@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.tradelogfa.domain.model.AuthError
+import com.tradelogfa.domain.model.AuthRegistrationStatus
 import com.tradelogfa.domain.model.AuthResult
 import com.tradelogfa.domain.model.AuthSession
 import com.tradelogfa.domain.model.AuthUser
@@ -42,6 +43,11 @@ class AuthViewModel(
         mutableState.update {
             it.copy(passwordConfirmationInput = value, error = null, notice = null)
         }
+    }
+
+    fun updateRecoveryCode(value: String) {
+        val code = value.mapNotNull(Char::digitToIntOrNull).take(MAX_RECOVERY_CODE_LENGTH).joinToString("")
+        mutableState.update { it.copy(recoveryCodeInput = code, error = null, notice = null) }
     }
 
     fun showLogin() {
@@ -97,10 +103,10 @@ class AuthViewModel(
         viewModelScope.launch {
             try {
                 when (val result = authRepository.sendPasswordResetEmail(email)) {
-                    is AuthResult.Success -> showNotice(AuthUiNotice.PASSWORD_RESET_SENT)
+                    is AuthResult.Success -> showResetPassword()
                     is AuthResult.Failure -> {
-                        if (result.error == AuthError.INVALID_CREDENTIALS) {
-                            showNotice(AuthUiNotice.PASSWORD_RESET_SENT)
+                        if (result.error == AuthError.INVALID_CREDENTIALS || result.error == AuthError.NO_CURRENT_USER) {
+                            showResetPassword()
                         } else {
                             showProviderError(result.error)
                         }
@@ -112,11 +118,55 @@ class AuthViewModel(
         }
     }
 
-    fun sendEmailVerification() {
+    fun resetPassword() {
+        val state = mutableState.value
+        if (state.page != AuthPage.RESET_PASSWORD || state.session != AuthSession.SignedOut) return
+        val email = state.emailInput.trim()
+        val error = when {
+            !email.isPlausibleEmail() -> AuthUiError.INVALID_EMAIL
+            state.recoveryCodeInput.length !in MIN_RECOVERY_CODE_LENGTH..MAX_RECOVERY_CODE_LENGTH ->
+                AuthUiError.INVALID_RECOVERY_CODE
+            state.passwordInput.length < MIN_PASSWORD_LENGTH -> AuthUiError.WEAK_PASSWORD
+            state.passwordInput != state.passwordConfirmationInput -> AuthUiError.PASSWORD_MISMATCH
+            else -> null
+        }
+        if (error != null) {
+            showLocalError(error)
+            return
+        }
         if (!beginOperation()) return
         viewModelScope.launch {
             try {
-                when (val result = authRepository.sendEmailVerification()) {
+                when (val result = authRepository.completePasswordRecovery(email, state.recoveryCodeInput, state.passwordInput)) {
+                    is AuthResult.Success -> mutableState.update {
+                        it.copy(
+                            page = AuthPage.LOGIN,
+                            passwordInput = "",
+                            passwordConfirmationInput = "",
+                            recoveryCodeInput = "",
+                            notice = AuthUiNotice.PASSWORD_UPDATED,
+                        )
+                    }
+
+                    is AuthResult.Failure -> showProviderError(result.error)
+                }
+            } finally {
+                finishOperation()
+            }
+        }
+    }
+
+    fun sendEmailVerification() {
+        val state = mutableState.value
+        val email = ((state.session as? AuthSession.SignedIn)?.user?.email ?: state.emailInput).trim()
+        if (!email.isPlausibleEmail()) {
+            showLocalError(AuthUiError.INVALID_EMAIL)
+            return
+        }
+        if (!beginOperation()) return
+        viewModelScope.launch {
+            try {
+                when (val result = authRepository.sendEmailVerification(email)) {
                     is AuthResult.Success -> showNotice(AuthUiNotice.VERIFICATION_EMAIL_SENT)
                     is AuthResult.Failure -> showProviderError(result.error)
                 }
@@ -160,10 +210,6 @@ class AuthViewModel(
         }
     }
 
-    fun reportGoogleConfigurationError() {
-        showLocalError(AuthUiError.PROVIDER_CONFIGURATION)
-    }
-
     private fun runRegistration(email: String, password: String) {
         if (!beginOperation()) return
         viewModelScope.launch {
@@ -172,11 +218,10 @@ class AuthViewModel(
                     is AuthResult.Failure -> showProviderError(registration.error)
                     is AuthResult.Success -> {
                         clearSensitiveInputs()
-                        when (val verification = authRepository.sendEmailVerification()) {
-                            is AuthResult.Success ->
-                                showNotice(AuthUiNotice.VERIFICATION_EMAIL_SENT)
-
-                            is AuthResult.Failure -> showProviderError(verification.error)
+                        if (registration.value == AuthRegistrationStatus.CONFIRMATION_REQUIRED) {
+                            mutableState.update {
+                                it.copy(page = AuthPage.LOGIN, notice = AuthUiNotice.VERIFICATION_EMAIL_SENT)
+                            }
                         }
                     }
                 }
@@ -215,6 +260,7 @@ class AuthViewModel(
                     },
                     passwordInput = "",
                     passwordConfirmationInput = "",
+                    recoveryCodeInput = "",
                 )
 
                 is AuthSession.SignedIn -> current.copy(
@@ -222,6 +268,7 @@ class AuthViewModel(
                     emailInput = session.user.email ?: current.emailInput,
                     passwordInput = "",
                     passwordConfirmationInput = "",
+                    recoveryCodeInput = "",
                     error = null,
                 )
             }
@@ -235,6 +282,7 @@ class AuthViewModel(
                 page = page,
                 passwordInput = "",
                 passwordConfirmationInput = "",
+                recoveryCodeInput = "",
                 error = null,
                 notice = null,
             )
@@ -253,7 +301,19 @@ class AuthViewModel(
 
     private fun clearSensitiveInputs() {
         mutableState.update {
-            it.copy(passwordInput = "", passwordConfirmationInput = "")
+            it.copy(passwordInput = "", passwordConfirmationInput = "", recoveryCodeInput = "")
+        }
+    }
+
+    private fun showResetPassword() {
+        mutableState.update {
+            it.copy(
+                page = AuthPage.RESET_PASSWORD,
+                passwordInput = "",
+                passwordConfirmationInput = "",
+                recoveryCodeInput = "",
+                notice = AuthUiNotice.PASSWORD_RESET_SENT,
+            )
         }
     }
 
@@ -288,3 +348,5 @@ private fun String.isPlausibleEmail(): Boolean {
 }
 
 private const val MIN_PASSWORD_LENGTH = 6
+private const val MIN_RECOVERY_CODE_LENGTH = 6
+private const val MAX_RECOVERY_CODE_LENGTH = 10

@@ -113,7 +113,8 @@ internal fun JournalScreen(
         DeleteTradeDialog(
             trade = pendingTrade,
             isDeleting = state.isDeleting,
-            errorMessage = state.deleteErrorMessage,
+            errorMessage = state.onlineWriteFailure?.let { onlineWriteFailureMessage(it) }
+                ?: state.deleteErrorMessage?.let { stringResource(R.string.journal_delete_error) },
             onCancel = onCancelDelete,
             onConfirm = onConfirmDelete,
         )
@@ -472,7 +473,7 @@ private fun DeleteTradeDialog(
                 )
                 if (errorMessage != null) {
                     Text(
-                        text = stringResource(R.string.journal_delete_error),
+                        text = errorMessage,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )

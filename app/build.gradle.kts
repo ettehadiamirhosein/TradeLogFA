@@ -1,3 +1,6 @@
+import java.net.URI
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,8 +8,32 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-if (file("google-services.json").isFile) {
-    apply(plugin = "com.google.gms.google-services")
+val supabaseProperties = providers.fileContents(rootProject.layout.projectDirectory.file("supabase.properties"))
+    .asText.map { text -> Properties().apply { text.reader().use { load(it) } } }
+
+fun supabaseSetting(name: String): String = providers.environmentVariable(name)
+    .orElse(supabaseProperties.map { it.getProperty(name, "") })
+    .getOrElse("")
+    .trim()
+
+val supabaseUrl = supabaseSetting("SUPABASE_URL").trimEnd('/')
+val supabasePublishableKey = supabaseSetting("SUPABASE_PUBLISHABLE_KEY")
+val googleWebClientId = supabaseSetting("SUPABASE_GOOGLE_WEB_CLIENT_ID")
+require(supabaseUrl.isEmpty() == supabasePublishableKey.isEmpty()) {
+    "Set both SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY, or leave both unset for a local-only build."
+}
+if (supabaseUrl.isNotEmpty()) {
+    val origin = runCatching { URI(supabaseUrl) }.getOrNull()
+    require(
+        origin != null && origin.scheme == "https" && origin.host != null && origin.userInfo == null &&
+            origin.rawPath.isNullOrEmpty() && origin.rawQuery == null && origin.rawFragment == null,
+    ) { "SUPABASE_URL must be the HTTPS project origin, without a service path such as /rest/v1/." }
+    require(Regex("sb_publishable_[A-Za-z0-9_-]+").matches(supabasePublishableKey)) {
+        "SUPABASE_PUBLISHABLE_KEY must be a Supabase publishable client key (sb_publishable_...)."
+    }
+}
+require(googleWebClientId.isEmpty() || Regex("[A-Za-z0-9_-]+\\.apps\\.googleusercontent\\.com").matches(googleWebClientId)) {
+    "SUPABASE_GOOGLE_WEB_CLIENT_ID must be a Google OAuth Web Client ID."
 }
 
 android {
@@ -21,6 +48,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        buildConfigField("String", "SUPABASE_GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     buildTypes {
@@ -39,6 +69,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
@@ -51,31 +82,41 @@ dependencies {
     // Room and test versions are pinned but have not been resolved in this environment.
     val roomVersion = "2.7.1"
     val credentialsVersion = "1.5.0"
+    val coroutinesVersion = "1.10.2"
+    // Supabase 3.1.4 targets Kotlin 2.1.x and is built against Ktor 3.1.2.
+    val supabaseVersion = "3.1.4"
+    val ktorVersion = "3.1.2"
 
     implementation(platform("androidx.compose:compose-bom:2025.05.01"))
-    implementation(platform("com.google.firebase:firebase-bom:34.4.0"))
+    implementation(platform("io.github.jan-tennert.supabase:bom:$supabaseVersion"))
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.credentials:credentials:$credentialsVersion")
     implementation("androidx.credentials:credentials-play-services-auth:$credentialsVersion")
+    implementation("androidx.fragment:fragment:1.5.7")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    implementation("com.google.firebase:firebase-auth")
     implementation("androidx.room:room-ktx:$roomVersion")
     implementation("androidx.room:room-runtime:$roomVersion")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
+    implementation("io.github.jan-tennert.supabase:auth-kt")
+    implementation("io.github.jan-tennert.supabase:postgrest-kt")
+    implementation("io.github.jan-tennert.supabase:storage-kt")
+    implementation("io.ktor:ktor-client-okhttp:$ktorVersion")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$coroutinesVersion")
 
     ksp("androidx.room:room-compiler:$roomVersion")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    testImplementation("io.ktor:ktor-client-mock:$ktorVersion")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutinesVersion")
 
     androidTestImplementation("androidx.room:room-testing:$roomVersion")
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$coroutinesVersion")
 }

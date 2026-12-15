@@ -48,7 +48,7 @@ class AuthRepositoryContractTest {
 
         assertEquals(
             AuthResult.Failure(AuthError.INVALID_CREDENTIALS),
-            repository.signInWithGoogleIdToken("discarded"),
+            repository.signInWithGoogleIdToken("discarded", "nonce"),
         )
         assertEquals(AuthSession.SignedOut, repository.session.value)
         assertEquals(1, repository.googleSignInAttempts)
@@ -73,7 +73,7 @@ class AuthRepositoryContractTest {
             nextUnitResult = failure
         }
 
-        assertEquals(failure, repository.sendEmailVerification())
+        assertEquals(failure, repository.sendEmailVerification("user@example.com"))
         assertEquals(failure, repository.sendPasswordResetEmail("user@example.com"))
         assertEquals(AuthSession.SignedOut, repository.session.value)
     }

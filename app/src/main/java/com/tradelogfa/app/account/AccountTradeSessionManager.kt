@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
 interface AccountTradeStore : Closeable {
     val accountId: AuthUserId
     val tradeRepository: TradeRepository
+    val onlineJournal: OnlineJournalController? get() = null
 }
 
 fun interface AccountTradeStoreFactory {
@@ -54,6 +55,7 @@ sealed interface AccountTradeSessionState {
     data class Active(
         val accountId: AuthUserId,
         val tradeRepository: TradeRepository,
+        val onlineJournal: OnlineJournalController? = null,
     ) : AccountTradeSessionState
 
     data class Failed(val accountId: AuthUserId?) : AccountTradeSessionState
@@ -135,6 +137,7 @@ class AccountTradeSessionManager(
                     mutableState.value = AccountTradeSessionState.Active(
                         accountId = accountId,
                         tradeRepository = storeToInstall.tradeRepository,
+                        onlineJournal = storeToInstall.onlineJournal,
                     )
                     true
                 }

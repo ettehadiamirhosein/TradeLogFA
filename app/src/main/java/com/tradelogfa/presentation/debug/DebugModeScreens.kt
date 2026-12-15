@@ -103,7 +103,7 @@ fun DebugAccountConsentScreen(
 fun DebugModeToolbar(
     accountMode: Boolean,
     accountEmail: String?,
-    onChangeMode: () -> Unit,
+    onChangeMode: (() -> Unit)?,
     onOpenSecurity: (() -> Unit)? = null,
     onLogout: (() -> Unit)? = null,
 ) {
@@ -135,8 +135,10 @@ fun DebugModeToolbar(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = onChangeMode, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.debug_change_mode), maxLines = 1)
+                if (onChangeMode != null) {
+                    TextButton(onClick = onChangeMode, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.debug_change_mode), maxLines = 1)
+                    }
                 }
                 if (onOpenSecurity != null) {
                     TextButton(onClick = onOpenSecurity, modifier = Modifier.weight(1f)) {

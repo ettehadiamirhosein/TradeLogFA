@@ -18,9 +18,9 @@ interface AccountVaultRegistry {
     fun getOrCreate(accountId: AuthUserId): AccountVaultId
 }
 
-class SharedPreferencesAccountVaultRegistry(context: Context) : AccountVaultRegistry {
+class SharedPreferencesAccountVaultRegistry(context: Context, projectUrl: String) : AccountVaultRegistry {
     private val preferences = context.applicationContext.getSharedPreferences(
-        REGISTRY_PREFERENCES_NAME,
+        "supabase_account_vault_registry_v1_${projectUrl.sha256()}",
         Context.MODE_PRIVATE,
     )
 
@@ -41,5 +41,3 @@ internal fun accountRegistryKey(accountId: AuthUserId): String =
 private fun String.sha256(): String = MessageDigest.getInstance("SHA-256")
     .digest(toByteArray(StandardCharsets.UTF_8))
     .joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
-
-private const val REGISTRY_PREFERENCES_NAME = "account_vault_registry_v1"

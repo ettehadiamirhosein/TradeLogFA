@@ -14,6 +14,9 @@ import com.tradelogfa.domain.model.TradeId
 import com.tradelogfa.domain.model.TradeSession
 import com.tradelogfa.domain.model.TradeSetup
 import com.tradelogfa.domain.repository.TradeImageSource
+import com.tradelogfa.domain.repository.OnlineTradeFailure
+import com.tradelogfa.domain.repository.OnlineTradeProblem
+import com.tradelogfa.domain.repository.OnlineTradeRequestException
 import com.tradelogfa.domain.repository.TradeRepository
 import java.time.LocalDate
 import java.time.YearMonth
@@ -268,6 +271,31 @@ class JournalViewModelTest {
         assertFalse(viewModel.uiState.value.isSubmitting)
         assertEquals("create failed", viewModel.uiState.value.submissionErrorMessage)
         assertTrue(repository.createdTrades.isEmpty())
+    }
+
+    @Test
+    fun `an offline save preserves the draft and exposes the connection problem`() = runTest(dispatcher) {
+        val failure = OnlineTradeFailure(OnlineTradeProblem.OFFLINE)
+        val repository = JournalTestRepository().apply { createError = OnlineTradeRequestException(failure) }
+        val journal = JournalViewModel(repository, date)
+        runCurrent()
+
+        journal.startCreating()
+        journal.updateLevelInput("3")
+        journal.submitTrade()
+        runCurrent()
+
+        assertTrue(journal.uiState.value.isEditorOpen)
+        assertEquals("3", journal.uiState.value.levelInput)
+        assertEquals(failure, journal.uiState.value.onlineWriteFailure)
+        assertFalse(journal.uiState.value.isSubmitting)
+        assertTrue(repository.createdTrades.isEmpty())
+
+        repository.createError = null
+        journal.submitTrade()
+        runCurrent()
+        assertEquals(JournalWriteSuccess.CREATED, journal.uiState.value.writeSuccess)
+        assertNull(journal.uiState.value.onlineWriteFailure)
     }
 
     @Test

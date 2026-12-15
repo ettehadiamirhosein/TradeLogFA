@@ -71,13 +71,9 @@ class AuthViewModelTest {
         }
 
     @Test
-    fun `successful registration clears passwords and requests verification`() =
+    fun `registration awaits confirmation without a second email request or journal session`() =
         runTest(dispatcher) {
-            val user = authUser(verified = false)
-            val repository = configuredRepository(AuthSession.SignedOut).apply {
-                nextUserResult = AuthResult.Success(user)
-                nextUnitResult = AuthResult.Success(Unit)
-            }
+            val repository = configuredRepository(AuthSession.SignedOut)
             val viewModel = AuthViewModel(repository)
             runCurrent()
 
@@ -89,11 +85,12 @@ class AuthViewModelTest {
             runCurrent()
 
             assertEquals(1, repository.emailSignUpAttempts)
-            assertEquals(1, repository.verificationEmailAttempts)
+            assertEquals(0, repository.verificationEmailAttempts)
             assertEquals("", viewModel.uiState.value.passwordInput)
             assertEquals("", viewModel.uiState.value.passwordConfirmationInput)
             assertEquals(AuthUiNotice.VERIFICATION_EMAIL_SENT, viewModel.uiState.value.notice)
-            assertEquals(AuthSession.SignedIn(user), viewModel.uiState.value.session)
+            assertEquals(AuthPage.LOGIN, viewModel.uiState.value.page)
+            assertEquals(AuthSession.SignedOut, viewModel.uiState.value.session)
         }
 
     @Test
@@ -110,8 +107,37 @@ class AuthViewModelTest {
         runCurrent()
 
         assertEquals(1, repository.passwordResetAttempts)
+        assertEquals(AuthPage.RESET_PASSWORD, viewModel.uiState.value.page)
         assertEquals(AuthUiNotice.PASSWORD_RESET_SENT, viewModel.uiState.value.notice)
         assertEquals(null, viewModel.uiState.value.error)
+    }
+
+    @Test
+    fun `password recovery requires confirmation and returns to login with cleared inputs`() = runTest(dispatcher) {
+        val repository = configuredRepository(AuthSession.SignedOut)
+        val viewModel = AuthViewModel(repository)
+        runCurrent()
+        viewModel.showForgotPassword()
+        viewModel.updateEmail("trader@example.com")
+        viewModel.sendPasswordReset()
+        runCurrent()
+        viewModel.updateRecoveryCode("۱۲۳۴۵۶")
+        viewModel.updatePassword("new-password")
+        viewModel.updatePasswordConfirmation("mismatched-password")
+
+        viewModel.resetPassword()
+        assertEquals(0, repository.passwordRecoveryAttempts)
+        assertEquals(AuthUiError.PASSWORD_MISMATCH, viewModel.uiState.value.error)
+
+        viewModel.updatePasswordConfirmation("new-password")
+        viewModel.resetPassword()
+        runCurrent()
+        val state = viewModel.uiState.value
+        assertEquals(1, repository.passwordRecoveryAttempts)
+        assertEquals(AuthSession.SignedOut, state.session)
+        assertEquals(AuthPage.LOGIN, state.page)
+        assertEquals(AuthUiNotice.PASSWORD_UPDATED, state.notice)
+        assertTrue(state.recoveryCodeInput.isEmpty() && state.passwordInput.isEmpty() && state.passwordConfirmationInput.isEmpty())
     }
 
     @Test

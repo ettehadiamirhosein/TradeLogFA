@@ -55,17 +55,19 @@ fun AuthScreen(
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onPasswordConfirmationChanged: (String) -> Unit,
+    onRecoveryCodeChanged: (String) -> Unit,
     onSignIn: () -> Unit,
     onRegister: () -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (() -> Unit)?,
     onSendPasswordReset: () -> Unit,
+    onResetPassword: () -> Unit,
     onSendEmailVerification: () -> Unit,
     onRefreshVerification: () -> Unit,
     onSignOut: () -> Unit,
     onShowLogin: () -> Unit,
     onShowRegister: () -> Unit,
     onShowForgotPassword: () -> Unit,
-    onReturnToLocal: () -> Unit,
+    onReturnToLocal: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -89,12 +91,14 @@ fun AuthScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    TextButton(
-                        onClick = onReturnToLocal,
-                        modifier = Modifier.align(Alignment.Start),
-                        enabled = !state.isSubmitting,
-                    ) {
-                        Text(stringResource(R.string.app_lock_return_to_journal))
+                    if (onReturnToLocal != null) {
+                        TextButton(
+                            onClick = onReturnToLocal,
+                            modifier = Modifier.align(Alignment.Start),
+                            enabled = !state.isSubmitting,
+                        ) {
+                            Text(stringResource(R.string.app_lock_return_to_journal))
+                        }
                     }
                     AuthBrandHeader()
                     Card(
@@ -114,10 +118,12 @@ fun AuthScreen(
                                 onEmailChanged = onEmailChanged,
                                 onPasswordChanged = onPasswordChanged,
                                 onPasswordConfirmationChanged = onPasswordConfirmationChanged,
+                                onRecoveryCodeChanged = onRecoveryCodeChanged,
                                 onSignIn = onSignIn,
                                 onRegister = onRegister,
                                 onGoogleSignIn = onGoogleSignIn,
                                 onSendPasswordReset = onSendPasswordReset,
+                                onResetPassword = onResetPassword,
                                 onSendEmailVerification = onSendEmailVerification,
                                 onRefreshVerification = onRefreshVerification,
                                 onSignOut = onSignOut,
@@ -173,10 +179,12 @@ private fun AuthContent(
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onPasswordConfirmationChanged: (String) -> Unit,
+    onRecoveryCodeChanged: (String) -> Unit,
     onSignIn: () -> Unit,
     onRegister: () -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (() -> Unit)?,
     onSendPasswordReset: () -> Unit,
+    onResetPassword: () -> Unit,
     onSendEmailVerification: () -> Unit,
     onRefreshVerification: () -> Unit,
     onSignOut: () -> Unit,
@@ -193,6 +201,7 @@ private fun AuthContent(
                 onPasswordChanged,
                 onSignIn,
                 onGoogleSignIn,
+                onSendEmailVerification,
                 onShowRegister,
                 onShowForgotPassword,
             )
@@ -210,6 +219,16 @@ private fun AuthContent(
             AuthPage.FORGOT_PASSWORD -> ForgotPasswordContent(
                 state,
                 onEmailChanged,
+                onSendPasswordReset,
+                onShowLogin,
+            )
+
+            AuthPage.RESET_PASSWORD -> ResetPasswordContent(
+                state,
+                onRecoveryCodeChanged,
+                onPasswordChanged,
+                onPasswordConfirmationChanged,
+                onResetPassword,
                 onSendPasswordReset,
                 onShowLogin,
             )
@@ -240,7 +259,8 @@ private fun LoginContent(
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onSignIn: () -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (() -> Unit)?,
+    onSendEmailVerification: () -> Unit,
     onShowRegister: () -> Unit,
     onShowForgotPassword: () -> Unit,
 ) {
@@ -259,8 +279,19 @@ private fun LoginContent(
         isSubmitting = state.isSubmitting,
         onClick = onSignIn,
     )
-    GoogleDivider()
-    GoogleButton(state.isSubmitting, onGoogleSignIn)
+    if (state.error == AuthUiError.EMAIL_NOT_CONFIRMED || state.notice == AuthUiNotice.VERIFICATION_EMAIL_SENT) {
+        TextButton(
+            onClick = onSendEmailVerification,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !state.isSubmitting,
+        ) {
+            Text(stringResource(R.string.auth_resend_verification))
+        }
+    }
+    if (onGoogleSignIn != null) {
+        GoogleDivider()
+        GoogleButton(state.isSubmitting, onGoogleSignIn)
+    }
     TextButton(
         onClick = onShowForgotPassword,
         modifier = Modifier.fillMaxWidth(),
@@ -284,7 +315,7 @@ private fun RegisterContent(
     onPasswordChanged: (String) -> Unit,
     onPasswordConfirmationChanged: (String) -> Unit,
     onRegister: () -> Unit,
-    onGoogleSignIn: () -> Unit,
+    onGoogleSignIn: (() -> Unit)?,
     onShowLogin: () -> Unit,
 ) {
     AuthTitle(R.string.auth_register_title, R.string.auth_register_subtitle)
@@ -309,8 +340,10 @@ private fun RegisterContent(
         isSubmitting = state.isSubmitting,
         onClick = onRegister,
     )
-    GoogleDivider()
-    GoogleButton(state.isSubmitting, onGoogleSignIn)
+    if (onGoogleSignIn != null) {
+        GoogleDivider()
+        GoogleButton(state.isSubmitting, onGoogleSignIn)
+    }
     TextButton(
         onClick = onShowLogin,
         modifier = Modifier.fillMaxWidth(),
@@ -340,6 +373,52 @@ private fun ForgotPasswordContent(
         modifier = Modifier.fillMaxWidth(),
         enabled = !state.isSubmitting,
     ) {
+        Text(stringResource(R.string.auth_back_to_login))
+    }
+}
+
+@Composable
+private fun ResetPasswordContent(
+    state: AuthUiState,
+    onRecoveryCodeChanged: (String) -> Unit,
+    onPasswordChanged: (String) -> Unit,
+    onPasswordConfirmationChanged: (String) -> Unit,
+    onResetPassword: () -> Unit,
+    onResendCode: () -> Unit,
+    onShowLogin: () -> Unit,
+) {
+    AuthTitle(R.string.auth_reset_title, R.string.auth_reset_subtitle)
+    AccountEmail(state.emailInput.trim())
+    AuthMessages(state)
+    OutlinedTextField(
+        value = state.recoveryCodeInput,
+        onValueChange = onRecoveryCodeChanged,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !state.isSubmitting,
+        label = { Text(stringResource(R.string.auth_recovery_code)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
+        visualTransformation = PasswordVisualTransformation(),
+        singleLine = true,
+    )
+    PasswordField(
+        value = state.passwordInput,
+        label = stringResource(R.string.auth_new_password),
+        enabled = !state.isSubmitting,
+        imeAction = ImeAction.Next,
+        onValueChanged = onPasswordChanged,
+    )
+    PasswordField(
+        value = state.passwordConfirmationInput,
+        label = stringResource(R.string.auth_password_confirmation),
+        enabled = !state.isSubmitting,
+        imeAction = ImeAction.Done,
+        onValueChanged = onPasswordConfirmationChanged,
+    )
+    AuthPrimaryButton(stringResource(R.string.auth_reset_action), state.isSubmitting, onResetPassword)
+    TextButton(onClick = onResendCode, modifier = Modifier.fillMaxWidth(), enabled = !state.isSubmitting) {
+        Text(stringResource(R.string.auth_resend_recovery_code))
+    }
+    TextButton(onClick = onShowLogin, modifier = Modifier.fillMaxWidth(), enabled = !state.isSubmitting) {
         Text(stringResource(R.string.auth_back_to_login))
     }
 }
@@ -581,9 +660,11 @@ private fun AccountEmail(email: String) {
 private fun authErrorMessage(error: AuthUiError): String = stringResource(
     when (error) {
         AuthUiError.INVALID_EMAIL -> R.string.auth_error_invalid_email
+        AuthUiError.EMAIL_NOT_CONFIRMED -> R.string.auth_error_email_not_confirmed
         AuthUiError.WEAK_PASSWORD -> R.string.auth_error_weak_password
         AuthUiError.PASSWORD_MISMATCH -> R.string.auth_error_password_mismatch
         AuthUiError.INVALID_CREDENTIALS -> R.string.auth_error_invalid_credentials
+        AuthUiError.INVALID_RECOVERY_CODE -> R.string.auth_error_invalid_recovery_code
         AuthUiError.EMAIL_ALREADY_IN_USE -> R.string.auth_error_email_in_use
         AuthUiError.USER_DISABLED -> R.string.auth_error_user_disabled
         AuthUiError.TOO_MANY_REQUESTS -> R.string.auth_error_too_many_requests
@@ -602,6 +683,7 @@ private fun authErrorMessage(error: AuthUiError): String = stringResource(
 private fun authNoticeMessage(notice: AuthUiNotice): String = stringResource(
     when (notice) {
         AuthUiNotice.PASSWORD_RESET_SENT -> R.string.auth_notice_reset_sent
+        AuthUiNotice.PASSWORD_UPDATED -> R.string.auth_notice_password_updated
         AuthUiNotice.VERIFICATION_EMAIL_SENT -> R.string.auth_notice_verification_sent
         AuthUiNotice.VERIFICATION_STATUS_REFRESHED -> R.string.auth_notice_verification_pending
     },

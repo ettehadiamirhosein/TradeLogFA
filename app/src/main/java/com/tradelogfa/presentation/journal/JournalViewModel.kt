@@ -8,6 +8,7 @@ import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeDetails
 import com.tradelogfa.domain.model.TradeFinalResult
+import com.tradelogfa.domain.repository.OnlineTradeRequestException
 import com.tradelogfa.domain.repository.TradeImageSource
 import com.tradelogfa.domain.repository.TradeImageWriteException
 import com.tradelogfa.domain.repository.TradeRepository
@@ -86,6 +87,7 @@ internal class JournalViewModel(
                 invalidTimeframe = state.invalidTimeframe && before.timeframeInput == after.timeframeInput,
                 submissionErrorMessage = null,
                 imageWriteFailed = false,
+                onlineWriteFailure = null,
             )
         }
     }
@@ -156,6 +158,7 @@ internal class JournalViewModel(
                     invalidTimeframe = invalidTimeframe,
                     submissionErrorMessage = null,
                     imageWriteFailed = false,
+                    onlineWriteFailure = null,
                 )
             }
             return
@@ -169,6 +172,7 @@ internal class JournalViewModel(
                 invalidTimeframe = false,
                 submissionErrorMessage = null,
                 imageWriteFailed = false,
+                onlineWriteFailure = null,
                 writeSuccess = null,
             )
         }
@@ -205,6 +209,7 @@ internal class JournalViewModel(
                     it.copy(
                         editor = editor,
                         imageWriteFailed = error is TradeImageWriteException,
+                        onlineWriteFailure = (error as? OnlineTradeRequestException)?.failure,
                         submissionErrorMessage = error.message
                             ?: error::class.simpleName
                             ?: "ثبت معامله ناموفق بود.",
@@ -225,6 +230,7 @@ internal class JournalViewModel(
             it.copy(
                 pendingDeleteTrade = trade,
                 deleteErrorMessage = null,
+                onlineWriteFailure = null,
                 writeSuccess = null,
             )
         }
@@ -236,6 +242,7 @@ internal class JournalViewModel(
             it.copy(
                 pendingDeleteTrade = null,
                 deleteErrorMessage = null,
+                onlineWriteFailure = null,
             )
         }
     }
@@ -248,6 +255,7 @@ internal class JournalViewModel(
             it.copy(
                 isDeleting = true,
                 deleteErrorMessage = null,
+                onlineWriteFailure = null,
             )
         }
         viewModelScope.launch {
@@ -268,6 +276,7 @@ internal class JournalViewModel(
                         deleteErrorMessage = error.message
                             ?: error::class.simpleName
                             ?: "حذف معامله ناموفق بود.",
+                        onlineWriteFailure = (error as? OnlineTradeRequestException)?.failure,
                     )
                 }
             } finally {
@@ -349,6 +358,7 @@ private fun JournalUiState.resetForm(): JournalUiState = copy(
     imageWriteFailed = false,
     showDiscardConfirmation = false,
     submissionErrorMessage = null,
+    onlineWriteFailure = null,
 )
 
 private data class JournalContent(

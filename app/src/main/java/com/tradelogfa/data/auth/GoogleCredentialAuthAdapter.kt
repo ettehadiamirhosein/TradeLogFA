@@ -15,12 +15,17 @@ import com.tradelogfa.domain.model.AuthError
 import com.tradelogfa.domain.model.AuthResult
 import com.tradelogfa.domain.model.AuthUser
 import com.tradelogfa.domain.repository.AuthRepository
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import kotlinx.coroutines.CancellationException
 
 class GoogleCredentialAuthAdapter(
     private val credentialManager: CredentialManager,
     private val authRepository: AuthRepository,
 ) {
+    private val random = SecureRandom()
+
     suspend fun signIn(
         activity: Activity,
         serverClientId: String,
@@ -30,10 +35,13 @@ class GoogleCredentialAuthAdapter(
         }
 
         return try {
+            val nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32).also(random::nextBytes))
+            val hashedNonce = MessageDigest.getInstance("SHA-256").digest(nonce.encodeToByteArray())
+                .joinToString("") { "%02x".format(it) }
             val credential = try {
-                getCredential(activity, serverClientId, filterByAuthorizedAccounts = true)
+                getCredential(activity, serverClientId, hashedNonce, filterByAuthorizedAccounts = true)
             } catch (_: NoCredentialException) {
-                getCredential(activity, serverClientId, filterByAuthorizedAccounts = false)
+                getCredential(activity, serverClientId, hashedNonce, filterByAuthorizedAccounts = false)
             }
             if (
                 credential !is CustomCredential ||
@@ -42,7 +50,7 @@ class GoogleCredentialAuthAdapter(
                 return AuthResult.Failure(AuthError.CREDENTIAL_UNAVAILABLE)
             }
             val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-            authRepository.signInWithGoogleIdToken(idToken)
+            authRepository.signInWithGoogleIdToken(idToken, nonce)
         } catch (error: CancellationException) {
             throw error
         } catch (_: GetCredentialCancellationException) {
@@ -59,6 +67,7 @@ class GoogleCredentialAuthAdapter(
     private suspend fun getCredential(
         activity: Activity,
         serverClientId: String,
+        hashedNonce: String,
         filterByAuthorizedAccounts: Boolean,
     ) = credentialManager.getCredential(
         context = activity,
@@ -67,11 +76,16 @@ class GoogleCredentialAuthAdapter(
                 GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(filterByAuthorizedAccounts)
                     .setServerClientId(serverClientId)
+                    .setNonce(hashedNonce)
                     .setAutoSelectEnabled(filterByAuthorizedAccounts)
                     .build(),
             )
             .build(),
     ).credential
+}
+
+fun interface CredentialStateClearer {
+    suspend fun clear()
 }
 
 class CredentialManagerStateClearer(

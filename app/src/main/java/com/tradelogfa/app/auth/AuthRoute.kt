@@ -5,9 +5,8 @@ import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tradelogfa.R
+import com.tradelogfa.BuildConfig
 import com.tradelogfa.data.auth.GoogleCredentialAuthAdapter
 import com.tradelogfa.presentation.auth.AuthScreen
 import com.tradelogfa.presentation.auth.AuthViewModel
@@ -17,10 +16,10 @@ fun AuthRoute(
     activity: Activity,
     viewModel: AuthViewModel,
     googleCredentialAuthAdapter: GoogleCredentialAuthAdapter,
-    onReturnToLocal: () -> Unit,
+    onReturnToLocal: (() -> Unit)?,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val serverClientId = stringResource(R.string.default_web_client_id)
+    val serverClientId = BuildConfig.SUPABASE_GOOGLE_WEB_CLIENT_ID
     DisposableEffect(activity) {
         val wasSecure = activity.window.attributes.flags and
             WindowManager.LayoutParams.FLAG_SECURE != 0
@@ -39,18 +38,18 @@ fun AuthRoute(
         onEmailChanged = viewModel::updateEmail,
         onPasswordChanged = viewModel::updatePassword,
         onPasswordConfirmationChanged = viewModel::updatePasswordConfirmation,
+        onRecoveryCodeChanged = viewModel::updateRecoveryCode,
         onSignIn = viewModel::signInWithEmail,
         onRegister = viewModel::registerWithEmail,
-        onGoogleSignIn = {
-            if (serverClientId.isBlank()) {
-                viewModel.reportGoogleConfigurationError()
-            } else {
+        onGoogleSignIn = if (serverClientId.isEmpty()) null else {
+            {
                 viewModel.signInWithGoogle {
                     googleCredentialAuthAdapter.signIn(activity, serverClientId)
                 }
             }
         },
         onSendPasswordReset = viewModel::sendPasswordReset,
+        onResetPassword = viewModel::resetPassword,
         onSendEmailVerification = viewModel::sendEmailVerification,
         onRefreshVerification = viewModel::refreshVerificationStatus,
         onSignOut = viewModel::signOut,

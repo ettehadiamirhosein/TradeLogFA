@@ -6,10 +6,17 @@ sealed interface AuthResult<out T> {
     data class Failure(val error: AuthError) : AuthResult<Nothing>
 }
 
+enum class AuthRegistrationStatus {
+    SIGNED_IN,
+    CONFIRMATION_REQUIRED,
+}
+
 enum class AuthError {
     INVALID_EMAIL,
+    EMAIL_NOT_CONFIRMED,
     WEAK_PASSWORD,
     INVALID_CREDENTIALS,
+    INVALID_RECOVERY_CODE,
     EMAIL_ALREADY_IN_USE,
     USER_DISABLED,
     TOO_MANY_REQUESTS,

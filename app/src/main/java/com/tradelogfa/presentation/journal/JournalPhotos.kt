@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -153,7 +154,9 @@ private fun PhotoImage(
     maxEdge: Int,
     modifier: Modifier,
 ) = key(photo, tradeId, maxEdge) {
-    val rendered by produceState<PhotoRender>(PhotoRender.Loading, loadImage) {
+    var retry by remember { mutableIntStateOf(0) }
+    val rendered by produceState<PhotoRender>(PhotoRender.Loading, loadImage, retry) {
+        value = PhotoRender.Loading
         val bitmap = try {
             when (photo) {
                 is DraftPhoto.Picked -> withContext(Dispatchers.IO) { photo.source.sampledBitmap(maxEdge) }
@@ -169,12 +172,17 @@ private fun PhotoImage(
     Box(modifier, contentAlignment = Alignment.Center) {
         when (val result = rendered) {
             PhotoRender.Loading -> CircularProgressIndicator(Modifier.size(24.dp))
-            PhotoRender.Failed -> Text(
-                stringResource(R.string.trade_photo_unreadable),
-                modifier = Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-            )
+            PhotoRender.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    stringResource(R.string.trade_photo_unreadable),
+                    modifier = Modifier.padding(8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                )
+                if (label != null) {
+                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.action_retry)) }
+                }
+            }
             is PhotoRender.Ready -> Image(
                 result.bitmap, contentDescription = label,
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit,

@@ -59,7 +59,7 @@ internal data class TradeEditorActions(
     val selectResult: (FinalResultType) -> Unit,
     val updateLevel: (String) -> Unit,
     val stepLevel: (Int) -> Unit,
-    val pickPhoto: () -> Unit,
+    val pickPhoto: (() -> Unit)?,
     val submit: () -> Unit,
     val cancel: () -> Unit,
     val keepEditing: () -> Unit,
@@ -158,32 +158,39 @@ internal fun AdvancedTradeEditor(
                     actions.updateDraft { copy(setups = if (setup in setups) setups - setup else setups + setup) }
                 }
             }
-            JournalTradeSection(R.string.trade_photos) {
-                Text(
-                    stringResource(R.string.trade_photo_limits, TradeDetails.MAX_IMAGES, TradeDetails.MAX_IMAGE_MIB),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                )
-                if (draft.photos.isNotEmpty()) {
-                    JournalPhotoGallery(draft.photos, editor.tradeId, loadImage, enabled) { photo ->
-                        actions.updateDraft { copy(photos = photos - photo) }
+            val pickPhoto = actions.pickPhoto
+            if (pickPhoto != null || draft.photos.isNotEmpty()) {
+                JournalTradeSection(R.string.trade_photos) {
+                    if (pickPhoto != null) {
+                        Text(
+                            stringResource(R.string.trade_photo_limits, TradeDetails.MAX_IMAGES, TradeDetails.MAX_IMAGE_MIB),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    if (draft.photos.isNotEmpty()) {
+                        JournalPhotoGallery(draft.photos, editor.tradeId, loadImage, enabled) { photo ->
+                            actions.updateDraft { copy(photos = photos - photo) }
+                        }
+                    }
+                    if (pickPhoto != null) {
+                        OutlinedButton(
+                            onClick = {
+                                focus.clearFocus()
+                                pickPhoto()
+                            },
+                            enabled = enabled && draft.photos.size < TradeDetails.MAX_IMAGES,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = MaterialTheme.shapes.small,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(painterResource(R.drawable.ic_trade_add), contentDescription = null, Modifier.size(20.dp))
+                                Text(stringResource(R.string.trade_photo_add))
+                            }
+                        }
+                        if (state.photoPickerUnavailable) FormError(stringResource(R.string.trade_photo_picker_error))
                     }
                 }
-                OutlinedButton(
-                    onClick = {
-                        focus.clearFocus()
-                        actions.pickPhoto()
-                    },
-                    enabled = enabled && draft.photos.size < TradeDetails.MAX_IMAGES,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(painterResource(R.drawable.ic_trade_add), contentDescription = null, Modifier.size(20.dp))
-                        Text(stringResource(R.string.trade_photo_add))
-                    }
-                }
-                if (state.photoPickerUnavailable) FormError(stringResource(R.string.trade_photo_picker_error))
             }
             JournalTradeSection(R.string.trade_notes) {
                 TradeNote.entries.forEach { note ->
@@ -209,6 +216,7 @@ internal fun AdvancedTradeEditor(
         Surface(color = colors.surfaceContainerLow) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
+                    state.onlineWriteFailure != null -> FormError(onlineWriteFailureMessage(state.onlineWriteFailure))
                     state.imageWriteFailed -> FormError(stringResource(R.string.trade_photo_save_error))
                     state.submissionErrorMessage != null -> FormError(stringResource(R.string.journal_write_retry_message))
                     state.levelError != null || state.symbolRequired || state.invalidTimeframe ||

@@ -1,5 +1,6 @@
 package com.tradelogfa.domain.repository
 
+import com.tradelogfa.domain.model.AuthRegistrationStatus
 import com.tradelogfa.domain.model.AuthResult
 import com.tradelogfa.domain.model.AuthSession
 import com.tradelogfa.domain.model.AuthUser
@@ -15,6 +16,8 @@ internal class FakeAuthRepository(
     override val session: StateFlow<AuthSession> = mutableSession.asStateFlow()
 
     lateinit var nextUserResult: AuthResult<AuthUser>
+    var nextRegistrationResult: AuthResult<AuthRegistrationStatus> =
+        AuthResult.Success(AuthRegistrationStatus.CONFIRMATION_REQUIRED)
     var nextUnitResult: AuthResult<Unit> = AuthResult.Success(Unit)
     var emailSignInAttempts: Int = 0
         private set
@@ -26,6 +29,8 @@ internal class FakeAuthRepository(
         private set
     var passwordResetAttempts: Int = 0
         private set
+    var passwordRecoveryAttempts: Int = 0
+        private set
     var signOutAttempts: Int = 0
         private set
 
@@ -36,9 +41,9 @@ internal class FakeAuthRepository(
     override suspend fun signUpWithEmail(
         email: String,
         password: String,
-    ): AuthResult<AuthUser> {
+    ): AuthResult<AuthRegistrationStatus> {
         emailSignUpAttempts += 1
-        return applyUserResult(nextUserResult)
+        return nextRegistrationResult
     }
 
     override suspend fun signInWithEmail(
@@ -49,12 +54,12 @@ internal class FakeAuthRepository(
         return applyUserResult(nextUserResult)
     }
 
-    override suspend fun signInWithGoogleIdToken(idToken: String): AuthResult<AuthUser> {
+    override suspend fun signInWithGoogleIdToken(idToken: String, nonce: String): AuthResult<AuthUser> {
         googleSignInAttempts += 1
         return applyUserResult(nextUserResult)
     }
 
-    override suspend fun sendEmailVerification(): AuthResult<Unit> {
+    override suspend fun sendEmailVerification(email: String): AuthResult<Unit> {
         verificationEmailAttempts += 1
         return nextUnitResult
     }
@@ -64,6 +69,11 @@ internal class FakeAuthRepository(
 
     override suspend fun sendPasswordResetEmail(email: String): AuthResult<Unit> {
         passwordResetAttempts += 1
+        return nextUnitResult
+    }
+
+    override suspend fun completePasswordRecovery(email: String, code: String, newPassword: String): AuthResult<Unit> {
+        passwordRecoveryAttempts += 1
         return nextUnitResult
     }
 

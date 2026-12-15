@@ -7,13 +7,16 @@ enum class AuthPage {
     LOGIN,
     REGISTER,
     FORGOT_PASSWORD,
+    RESET_PASSWORD,
 }
 
 enum class AuthUiError {
     INVALID_EMAIL,
+    EMAIL_NOT_CONFIRMED,
     WEAK_PASSWORD,
     PASSWORD_MISMATCH,
     INVALID_CREDENTIALS,
+    INVALID_RECOVERY_CODE,
     EMAIL_ALREADY_IN_USE,
     USER_DISABLED,
     TOO_MANY_REQUESTS,
@@ -29,6 +32,7 @@ enum class AuthUiError {
 
 enum class AuthUiNotice {
     PASSWORD_RESET_SENT,
+    PASSWORD_UPDATED,
     VERIFICATION_EMAIL_SENT,
     VERIFICATION_STATUS_REFRESHED,
 }
@@ -39,6 +43,7 @@ data class AuthUiState(
     val emailInput: String = "",
     val passwordInput: String = "",
     val passwordConfirmationInput: String = "",
+    val recoveryCodeInput: String = "",
     val isSubmitting: Boolean = false,
     val error: AuthUiError? = null,
     val notice: AuthUiNotice? = null,
@@ -46,8 +51,10 @@ data class AuthUiState(
 
 internal fun AuthError.toUiError(): AuthUiError = when (this) {
     AuthError.INVALID_EMAIL -> AuthUiError.INVALID_EMAIL
+    AuthError.EMAIL_NOT_CONFIRMED -> AuthUiError.EMAIL_NOT_CONFIRMED
     AuthError.WEAK_PASSWORD -> AuthUiError.WEAK_PASSWORD
     AuthError.INVALID_CREDENTIALS -> AuthUiError.INVALID_CREDENTIALS
+    AuthError.INVALID_RECOVERY_CODE -> AuthUiError.INVALID_RECOVERY_CODE
     AuthError.EMAIL_ALREADY_IN_USE -> AuthUiError.EMAIL_ALREADY_IN_USE
     AuthError.USER_DISABLED -> AuthUiError.USER_DISABLED
     AuthError.TOO_MANY_REQUESTS -> AuthUiError.TOO_MANY_REQUESTS
