@@ -1,6 +1,6 @@
 package com.tradelogfa.presentation.dashboard
 
-import androidx.compose.foundation.Image
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,11 +44,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.tradelogfa.R
+import com.tradelogfa.domain.scoring.DashboardDataAvailability
 import com.tradelogfa.domain.scoring.DashboardDaySummary
+import com.tradelogfa.domain.scoring.DashboardDimension
 import com.tradelogfa.domain.scoring.DashboardFilters
 import com.tradelogfa.domain.scoring.DashboardPeriod
 import com.tradelogfa.presentation.calendar.JalaliDateConverter
@@ -60,7 +59,6 @@ import com.tradelogfa.presentation.calendar.formatScore
 import com.tradelogfa.presentation.components.AddTradeButton
 import com.tradelogfa.presentation.components.TradeHeading
 import com.tradelogfa.presentation.components.TradePanel
-import com.tradelogfa.presentation.theme.TradeLogColors
 import com.tradelogfa.presentation.theme.scoreColor
 import com.tradelogfa.presentation.theme.scoreStyle
 import java.time.LocalDate
@@ -72,11 +70,15 @@ fun DashboardScreen(
     onOpenJournalDay: (LocalDate) -> Unit,
     onAddTradeToday: () -> Unit,
     onSelectPeriod: (DashboardPeriod) -> Unit,
+    onSelectPeriodDate: (DashboardPeriod, LocalDate) -> Unit,
+    onStepPeriod: (DashboardPeriodStep) -> Unit,
+    onSelectDimension: (DashboardDimension) -> Unit,
     onUpdateFilters: (DashboardFilters.() -> DashboardFilters) -> Unit,
     onResetFilters: () -> Unit,
     onRetry: () -> Unit,
     onOpenSecurity: (() -> Unit)? = null,
     onOpenAccountMode: (() -> Unit)? = null,
+    onOpenProfile: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val jalaliToday = remember(state.today, jalaliDateConverter) {
@@ -95,27 +97,46 @@ fun DashboardScreen(
                     .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                DashboardBrandHeader()
-                DashboardHeader(formatGregorianDate(state.today), jalaliToday, onOpenSecurity)
-                AddTradeButton(stringResource(R.string.dashboard_add_trade), onAddTradeToday)
+                DashboardHeader(formatGregorianDate(state.today), jalaliToday, onOpenSecurity, onOpenProfile)
+                if (state.analytics?.dataAvailability != DashboardDataAvailability.EMPTY_JOURNAL) {
+                    AddTradeButton(stringResource(R.string.dashboard_add_trade), onAddTradeToday)
+                }
                 DashboardPeriodPicker(state.period, onSelectPeriod)
+                DashboardHistoricalPeriodControls(state, jalaliDateConverter, onStepPeriod, onSelectPeriodDate) {
+                    onSelectPeriod(state.period)
+                }
                 when {
                     state.isLoading -> DashboardLoading()
                     state.loadFailed -> DashboardError(onRetry)
                     else -> state.analytics?.let { analytics ->
                         DashboardFilterPanel(state.filters, state.filterOptions, onUpdateFilters, onResetFilters)
-                        if (state.filters.isActive && analytics.summary.tradeCount == 0L) {
-                            Text(
-                                text = stringResource(R.string.dashboard_filters_no_matches),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            )
+                        PerformanceOverview(analytics) {
+                            when (analytics.dataAvailability) {
+                                DashboardDataAvailability.EMPTY_JOURNAL -> {
+                                    DashboardEmptyMessage(R.string.dashboard_empty_title)
+                                    AnalyticsNote(R.string.dashboard_empty_message)
+                                    AddTradeButton(stringResource(R.string.dashboard_add_trade), onAddTradeToday)
+                                }
+                                DashboardDataAvailability.EMPTY_PERIOD ->
+                                    DashboardEmptyMessage(R.string.dashboard_period_empty_hint)
+                                DashboardDataAvailability.NO_FILTER_MATCHES -> {
+                                    DashboardEmptyMessage(R.string.dashboard_filters_no_matches)
+                                    TextButton(onClick = onResetFilters, modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text(stringResource(R.string.dashboard_filters_reset))
+                                    }
+                                }
+                                DashboardDataAvailability.HAS_DATA, null -> Unit
+                            }
                         }
-                        CumulativePerformanceCard(analytics, state.period)
-                        AnalyticsSummaryCard(analytics.summary)
-                        OutcomeRatioCard(analytics.summary)
-                        SetupPerformanceCard(analytics.setups)
+                        state.comparison?.let { PeriodComparisonPanel(it, jalaliDateConverter, state.historicalAnchor != null) }
+                        if (analytics.dataAvailability == DashboardDataAvailability.HAS_DATA) {
+                            CumulativePerformanceCard(analytics, state.period)
+                            TradeOutcomesCard(analytics.summary)
+                        }
+                        state.breakdown?.let {
+                            DashboardBreakdownSection(it, state.dimension, onSelectDimension)
+                            DashboardDailyDistribution(it.dailyDistribution)
+                        }
                     }
                 }
                 state.stats?.recentDays?.takeIf { it.isNotEmpty() }?.let { days ->
@@ -132,33 +153,13 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun DashboardBrandHeader() {
-    val labelStyle = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr)
-    TradePanel(color = colorResource(R.color.kianex_black), shape = MaterialTheme.shapes.large) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Image(
-                painter = painterResource(R.drawable.kianex_lockup),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.size(160.dp),
-            )
-            Text(
-                text = stringResource(R.string.kianex_descriptor),
-                color = TradeLogColors.OnSurface,
-                style = labelStyle.copy(letterSpacing = 1.5.sp),
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = stringResource(R.string.kianex_tagline),
-                color = TradeLogColors.Primary,
-                style = labelStyle,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+private fun DashboardEmptyMessage(@StringRes message: Int) {
+    Text(
+        text = stringResource(message),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 @Composable
@@ -166,6 +167,7 @@ private fun DashboardHeader(
     gregorianToday: String,
     jalaliToday: String?,
     onOpenSecurity: (() -> Unit)?,
+    onOpenProfile: (() -> Unit)?,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -186,6 +188,9 @@ private fun DashboardHeader(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+        if (onOpenProfile != null) {
+            TextButton(onClick = onOpenProfile) { Text(stringResource(R.string.account_profile)) }
         }
         if (onOpenSecurity != null) {
             OutlinedButton(
@@ -256,6 +261,7 @@ private fun RecentJournalDays(
     val openDayLabel = stringResource(R.string.dashboard_open_recent_day)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TradeHeading(stringResource(R.string.dashboard_recent_days))
+        AnalyticsNote(R.string.dashboard_recent_days_scope)
         TradePanel {
             Column {
                 days.forEachIndexed { index, day ->

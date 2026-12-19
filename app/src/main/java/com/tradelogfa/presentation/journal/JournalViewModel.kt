@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.tradelogfa.domain.model.CompletedTrade
 import com.tradelogfa.domain.model.FinalResultType
 import com.tradelogfa.domain.model.GregorianJournalDate
+import com.tradelogfa.domain.model.MarketSchedule
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeDetails
 import com.tradelogfa.domain.model.TradeFinalResult
@@ -44,14 +45,18 @@ internal class JournalViewModel(
     val uiState: StateFlow<JournalUiState> = mutableUiState.asStateFlow()
 
     init {
-        val restored = editorSession.editor.value?.takeIf { it.date == date }
-        if (restored != null) setEditor(restored)
-        else if (startInEditor) startCreating()
+        if (!MarketSchedule.isClosed(date)) {
+            val restored = editorSession.editor.value?.takeIf { it.date == date }
+            if (restored != null) setEditor(restored)
+            else if (startInEditor) startCreating()
+        }
         viewModelScope.launch {
             editorSession.editor.collect { editor ->
                 mutableUiState.update { state ->
                     if (state.isSubmitting) state
-                    else state.copy(editor = editor?.takeIf { it.date == date })
+                    else state.copy(
+                        editor = if (MarketSchedule.isClosed(date)) null else editor?.takeIf { it.date == date },
+                    )
                 }
             }
         }
@@ -59,7 +64,7 @@ internal class JournalViewModel(
     }
 
     fun startCreating() {
-        if (!mutableUiState.value.canNavigate) return
+        if (MarketSchedule.isClosed(date) || !mutableUiState.value.canNavigate) return
         setEditor(JournalEditor(date, tradeId = null, initial = TradeDraft.newTrade()))
     }
 
@@ -98,7 +103,9 @@ internal class JournalViewModel(
     }
 
     fun startEditing(trade: SavedTrade) {
-        if (!mutableUiState.value.canNavigate || trade.trade.journalDate != journalDate) return
+        if (MarketSchedule.isClosed(date) || !mutableUiState.value.canNavigate ||
+            trade.trade.journalDate != journalDate
+        ) return
         setEditor(JournalEditor(date, trade.id, TradeDraft.from(trade.trade)))
     }
 
@@ -139,6 +146,7 @@ internal class JournalViewModel(
     }
 
     fun submitTrade() {
+        if (MarketSchedule.isClosed(date)) return
         val editor = editableEditor() ?: return
         val draft = editor.draft
         if (draft.isSymbolTooLong || draft.hasOversizedNote) return

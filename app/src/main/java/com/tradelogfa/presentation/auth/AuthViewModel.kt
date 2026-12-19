@@ -9,6 +9,8 @@ import com.tradelogfa.domain.model.AuthResult
 import com.tradelogfa.domain.model.AuthSession
 import com.tradelogfa.domain.model.AuthUser
 import com.tradelogfa.domain.repository.AuthRepository
+import com.tradelogfa.domain.repository.RememberedLogin
+import com.tradelogfa.domain.repository.RememberedLoginStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,8 +22,11 @@ import kotlinx.coroutines.launch
 
 class AuthViewModel(
     private val authRepository: AuthRepository,
+    private val rememberedLogin: RememberedLoginStore? = null,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AuthUiState())
+    private var formRevision = 0L
+    private var passwordWasFilled = false
 
     val uiState: StateFlow<AuthUiState> = mutableState.asStateFlow()
 
@@ -32,11 +37,55 @@ class AuthViewModel(
     }
 
     fun updateEmail(value: String) {
-        mutableState.update { it.copy(emailInput = value, error = null, notice = null) }
+        if (value == mutableState.value.emailInput) return
+        formRevision++
+        mutableState.update {
+            it.copy(
+                emailInput = value,
+                passwordInput = if (passwordWasFilled) "" else it.passwordInput,
+                error = null,
+                notice = null,
+            )
+        }
+        passwordWasFilled = false
     }
 
     fun updatePassword(value: String) {
+        formRevision++
+        passwordWasFilled = false
         mutableState.update { it.copy(passwordInput = value, error = null, notice = null) }
+    }
+
+    fun setRememberLogin(enabled: Boolean) {
+        formRevision++
+        mutableState.update { it.copy(rememberLogin = enabled) }
+        if (!enabled) {
+            if (passwordWasFilled) updatePassword("")
+            viewModelScope.launch { updateRememberedLogin { clear() } }
+        }
+    }
+
+    private fun fillRememberedLogin() {
+        val revision = ++formRevision
+        viewModelScope.launch {
+            val saved = rememberedLogin?.load() ?: return@launch
+            if (formRevision == revision && mutableState.value.page == AuthPage.LOGIN &&
+                mutableState.value.session == AuthSession.SignedOut
+            ) {
+                passwordWasFilled = true
+                mutableState.update { it.copy(emailInput = saved.email, passwordInput = saved.password, rememberLogin = true) }
+            }
+        }
+    }
+
+    private suspend fun updateRememberedLogin(action: suspend RememberedLoginStore.() -> Unit) {
+        try {
+            rememberedLogin?.action()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            showLocalError(AuthUiError.REMEMBER_LOGIN_FAILED)
+        }
     }
 
     fun updatePasswordConfirmation(value: String) {
@@ -69,7 +118,11 @@ class AuthViewModel(
             !email.isPlausibleEmail() -> showLocalError(AuthUiError.INVALID_EMAIL)
             state.passwordInput.isBlank() -> showLocalError(AuthUiError.INVALID_CREDENTIALS)
             else -> runUserOperation {
-                authRepository.signInWithEmail(email, state.passwordInput)
+                authRepository.signInWithEmail(email, state.passwordInput).also { result ->
+                    if (result is AuthResult.Success && state.rememberLogin) {
+                        updateRememberedLogin { save(RememberedLogin(email, state.passwordInput)) }
+                    }
+                }
             }
         }
     }
@@ -138,14 +191,19 @@ class AuthViewModel(
         viewModelScope.launch {
             try {
                 when (val result = authRepository.completePasswordRecovery(email, state.recoveryCodeInput, state.passwordInput)) {
-                    is AuthResult.Success -> mutableState.update {
-                        it.copy(
-                            page = AuthPage.LOGIN,
-                            passwordInput = "",
-                            passwordConfirmationInput = "",
-                            recoveryCodeInput = "",
-                            notice = AuthUiNotice.PASSWORD_UPDATED,
-                        )
+                    is AuthResult.Success -> {
+                        updateRememberedLogin {
+                            if (load()?.email.equals(email, ignoreCase = true)) clear()
+                        }
+                        mutableState.update {
+                            it.copy(
+                                page = AuthPage.LOGIN,
+                                passwordInput = "",
+                                passwordConfirmationInput = "",
+                                recoveryCodeInput = "",
+                                notice = AuthUiNotice.PASSWORD_UPDATED,
+                            )
+                        }
                     }
 
                     is AuthResult.Failure -> showProviderError(result.error)
@@ -248,6 +306,8 @@ class AuthViewModel(
     }
 
     private fun applySession(session: AuthSession) {
+        formRevision++
+        passwordWasFilled = false
         mutableState.update { current ->
             when (session) {
                 AuthSession.Resolving -> current.copy(session = session)
@@ -259,6 +319,7 @@ class AuthViewModel(
                         current.page
                     },
                     passwordInput = "",
+                    rememberLogin = false,
                     passwordConfirmationInput = "",
                     recoveryCodeInput = "",
                 )
@@ -273,13 +334,17 @@ class AuthViewModel(
                 )
             }
         }
+        if (session == AuthSession.SignedOut && mutableState.value.page == AuthPage.LOGIN) fillRememberedLogin()
     }
 
     private fun switchPage(page: AuthPage) {
         if (mutableState.value.isSubmitting) return
+        formRevision++
+        passwordWasFilled = false
         mutableState.update {
             it.copy(
                 page = page,
+                rememberLogin = false,
                 passwordInput = "",
                 passwordConfirmationInput = "",
                 recoveryCodeInput = "",
@@ -287,6 +352,7 @@ class AuthViewModel(
                 notice = null,
             )
         }
+        if (page == AuthPage.LOGIN) fillRememberedLogin()
     }
 
     private fun beginOperation(): Boolean {
@@ -332,13 +398,14 @@ class AuthViewModel(
 
 class AuthViewModelFactory(
     private val authRepository: AuthRepository,
+    private val rememberedLogin: RememberedLoginStore,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(AuthViewModel::class.java)) {
             "Unsupported ViewModel class: ${modelClass.name}"
         }
-        return AuthViewModel(authRepository) as T
+        return AuthViewModel(authRepository, rememberedLogin) as T
     }
 }
 

@@ -143,15 +143,8 @@ internal class SupabaseAuthRepository(
 
 private suspend fun Auth.signOutLocally() {
     stopAutoRefreshForCurrentSession()
-    try {
-        signOut()
-    } catch (error: CancellationException) {
-        throw error
-    } catch (_: Exception) {
-        // Revocation can fail offline. The local session must still be removed.
-    } finally {
-        withContext(NonCancellable) { clearSession() }
-    }
+    // Clear the local session first so sign-out never waits on server revocation or network timeouts.
+    withContext(NonCancellable) { clearSession() }
 }
 
 private fun SessionStatus.toDomainSession(): AuthSession = when (this) {

@@ -22,21 +22,34 @@ import kotlinx.serialization.json.Json
 
 /** Keeps the SDK's session outside backups, encrypted with a key scoped to this installation and project. */
 internal class AndroidSupabaseSessionManager(context: Context, projectUrl: String) : SessionManager {
-    private val keyAlias = "tradelogfa.supabase.session.v1.${supabaseProjectNamespace(projectUrl)}"
-    private val file = AtomicFile(File(context.noBackupFilesDir, "$keyAlias.bin"))
-    private val mutex = Mutex()
+    private val store = EncryptedAuthFile(context, "tradelogfa.supabase.session.v1.${supabaseProjectNamespace(projectUrl)}")
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true // Preserve the actual expiry time when reopening the session.
     }
 
-    override suspend fun saveSession(session: UserSession): Unit = withContext(Dispatchers.IO) {
+    override suspend fun saveSession(session: UserSession) = store.write {
+        val stored = session.copy(providerToken = null, providerRefreshToken = null)
+        json.encodeToString(UserSession.serializer(), stored).encodeToByteArray()
+    }
+
+    override suspend fun loadSession(): UserSession? = store.read {
+        json.decodeFromString(UserSession.serializer(), it.decodeToString())
+    }
+
+    override suspend fun deleteSession() = store.clear()
+}
+
+internal class EncryptedAuthFile(context: Context, private val keyAlias: String) {
+    private val file = AtomicFile(File(context.noBackupFilesDir, "$keyAlias.bin"))
+    private val mutex = Mutex()
+
+    suspend fun write(encode: () -> ByteArray): Unit = withContext(Dispatchers.IO) {
         mutex.withLock {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
             check(cipher.iv.size == IV_BYTES)
-            val stored = session.copy(providerToken = null, providerRefreshToken = null)
-            val plaintext = json.encodeToString(UserSession.serializer(), stored).encodeToByteArray()
+            val plaintext = encode()
             val encrypted = try {
                 cipher.doFinal(plaintext)
             } finally {
@@ -54,7 +67,7 @@ internal class AndroidSupabaseSessionManager(context: Context, projectUrl: Strin
         }
     }
 
-    override suspend fun loadSession(): UserSession? = withContext(Dispatchers.IO) {
+    suspend fun <T> read(decode: (ByteArray) -> T): T? = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
                 val bytes = file.readFully()
@@ -64,7 +77,7 @@ internal class AndroidSupabaseSessionManager(context: Context, projectUrl: Strin
                 cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, bytes, 0, IV_BYTES))
                 val plaintext = cipher.doFinal(bytes, IV_BYTES, bytes.size - IV_BYTES)
                 try {
-                    json.decodeFromString(UserSession.serializer(), plaintext.decodeToString())
+                    decode(plaintext)
                 } finally {
                     plaintext.fill(0)
                 }
@@ -78,7 +91,7 @@ internal class AndroidSupabaseSessionManager(context: Context, projectUrl: Strin
         }
     }
 
-    override suspend fun deleteSession(): Unit = withContext(Dispatchers.IO) {
+    suspend fun clear(): Unit = withContext(Dispatchers.IO) {
         mutex.withLock {
             // Invalidate any encrypted copy left behind even if deleting the file fails.
             val keyStore = loadKeyStore()
@@ -111,6 +124,6 @@ internal class AndroidSupabaseSessionManager(context: Context, projectUrl: Strin
     }
 }
 
-private fun supabaseProjectNamespace(projectUrl: String): String = MessageDigest.getInstance("SHA-256")
+internal fun supabaseProjectNamespace(projectUrl: String): String = MessageDigest.getInstance("SHA-256")
     .digest(projectUrl.encodeToByteArray())
     .joinToString("") { "%02x".format(it) }

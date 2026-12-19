@@ -67,6 +67,24 @@ class CalendarLayoutTest {
     }
 
     @Test
+    fun `weekly and monthly TP SL counts include only their own calendar days`() {
+        val month = YearMonth.of(2026, 11)
+        val weeks = calendarWeeks(month)
+        val state = CalendarUiState(
+            selectedMonth = month,
+            daySummaries = mapOf(
+                LocalDate.of(2026, 11, 1) to CalendarDaySummary(3, 5, takeProfitCount = 2, stopLossCount = 1),
+                LocalDate.of(2026, 11, 2) to CalendarDaySummary(2, 0),
+                LocalDate.of(2026, 11, 7) to CalendarDaySummary(1, -4, takeProfitCount = 0, stopLossCount = 2),
+            ),
+        )
+
+        assertEquals(CalendarOutcomeCounts(2L, 1L), state.outcomeCountsForWeek(weeks.first()))
+        assertEquals(CalendarOutcomeCounts(0L, 2L), state.outcomeCountsForWeek(weeks[1]))
+        assertEquals(CalendarOutcomeCounts(2L, 3L), state.monthlyOutcomeCounts)
+    }
+
+    @Test
     fun `Jalali labels preserve month and Persian digits without the requested word`() {
         val date = JalaliDate(year = 1403, month = 1, dayOfMonth = 1)
 

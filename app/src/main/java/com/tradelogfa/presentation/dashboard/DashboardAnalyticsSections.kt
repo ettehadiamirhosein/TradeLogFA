@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -46,60 +44,38 @@ import com.tradelogfa.domain.scoring.DashboardAnalytics
 import com.tradelogfa.domain.scoring.DashboardPeriod
 import com.tradelogfa.domain.scoring.DashboardPeriodSummary
 import com.tradelogfa.domain.scoring.DashboardPerformancePoint
-import com.tradelogfa.domain.scoring.DashboardSetupPerformance
 import com.tradelogfa.presentation.calendar.formatGregorianDate
 import com.tradelogfa.presentation.calendar.formatGregorianMonth
 import com.tradelogfa.presentation.calendar.formatScore
 import com.tradelogfa.presentation.components.TradeHeading
 import com.tradelogfa.presentation.components.TradePanel
-import com.tradelogfa.presentation.journal.label
 import com.tradelogfa.presentation.theme.scoreColor
 import com.tradelogfa.presentation.theme.scoreStyle
 import com.tradelogfa.presentation.theme.tradeLogSemanticColors
 import java.time.YearMonth
-import kotlin.math.abs
 
 @Composable
 internal fun CumulativePerformanceCard(analytics: DashboardAnalytics, period: DashboardPeriod) {
     AnalyticsSection(R.string.dashboard_performance_title, emphasized = true) {
-        val range = analytics.range
-        if (range.start != range.endInclusive) {
-            Text(
-                text = stringResource(
-                    R.string.dashboard_period_range,
-                    formatGregorianDate(range.start),
-                    formatGregorianDate(range.endInclusive),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         if (analytics.summary.tradeCount == 0L) {
             AnalyticsNote(R.string.dashboard_performance_empty)
         } else {
             var showData by remember(period) { mutableStateOf(false) }
             val points = analytics.performance
-            val scale = remember(points) { PerformanceScoreScale.from(points) }
-            val score = analytics.summary.score
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = formatScore(score),
-                    color = scoreColor(score),
-                    style = MaterialTheme.typography.displayMedium.scoreStyle(),
-                )
-                AnalyticsNote(
-                    when (period) {
-                        DashboardPeriod.DAILY -> R.string.dashboard_performance_by_trade
-                        DashboardPeriod.WEEKLY, DashboardPeriod.MONTHLY -> R.string.dashboard_performance_by_day
-                        DashboardPeriod.THREE_MONTH -> R.string.dashboard_performance_by_month
-                    },
-                )
-            }
+            val baselineScore = analytics.performanceBaselineScore
+            val scale = remember(points, baselineScore) { PerformanceScoreScale.from(points, baselineScore) }
+            AnalyticsNote(
+                when (period) {
+                    DashboardPeriod.DAILY -> R.string.dashboard_performance_by_trade
+                    DashboardPeriod.WEEKLY, DashboardPeriod.MONTHLY -> R.string.dashboard_performance_by_day
+                    DashboardPeriod.THREE_MONTH -> R.string.dashboard_performance_by_month
+                },
+            )
             ChartCaptions(
                 stringResource(R.string.dashboard_performance_high, formatScore(scale.high)),
                 stringResource(R.string.dashboard_performance_low, formatScore(scale.low)),
             )
-            PerformancePlot(points, scale)
+            PerformancePlot(points, scale, baselineScore)
             val (startLabel, endLabel) = when (period) {
                 DashboardPeriod.DAILY -> stringResource(R.string.dashboard_performance_start) to
                     stringResource(R.string.dashboard_analytics_trade_count, analytics.summary.tradeCount)
@@ -122,15 +98,20 @@ internal class PerformanceScoreScale private constructor(val low: Long, val high
     }
 
     companion object {
-        fun from(points: List<DashboardPerformancePoint>): PerformanceScoreScale = PerformanceScoreScale(
-            low = points.minOfOrNull { it.cumulativeScore }?.coerceAtMost(0L) ?: 0L,
-            high = points.maxOfOrNull { it.cumulativeScore }?.coerceAtLeast(0L) ?: 0L,
-        )
+        fun from(points: List<DashboardPerformancePoint>, baselineScore: Long = 0L): PerformanceScoreScale =
+            PerformanceScoreScale(
+                low = points.minOfOrNull { it.cumulativeScore }?.coerceAtMost(baselineScore) ?: baselineScore,
+                high = points.maxOfOrNull { it.cumulativeScore }?.coerceAtLeast(baselineScore) ?: baselineScore,
+            )
     }
 }
 
 @Composable
-private fun PerformancePlot(points: List<DashboardPerformancePoint>, scale: PerformanceScoreScale) {
+private fun PerformancePlot(
+    points: List<DashboardPerformancePoint>,
+    scale: PerformanceScoreScale,
+    baselineScore: Long,
+) {
     val colors = MaterialTheme.colorScheme
     Canvas(
         Modifier.fillMaxWidth().height(152.dp)
@@ -141,7 +122,7 @@ private fun PerformancePlot(points: List<DashboardPerformancePoint>, scale: Perf
         val startX = if (rtl) size.width - inset else inset
         val endX = if (rtl) inset else size.width - inset
         val plotHeight = size.height - inset * 2f
-        val baseline = inset + plotHeight * scale.heightFraction(0L)
+        val baseline = inset + plotHeight * scale.heightFraction(baselineScore)
 
         for (line in 0..2) {
             val y = inset + plotHeight * line / 2f
@@ -210,27 +191,29 @@ private fun PerformanceDataDialog(
                         else -> formatGregorianDate(point.date)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
                             .semantics(mergeDescendants = true) {},
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.bodyMedium)
-                            if (id == null) {
-                                Text(
-                                    stringResource(R.string.dashboard_analytics_trade_count, point.tradeCount),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
+                        Text(label, style = MaterialTheme.typography.titleSmall)
+                        when {
+                            !point.hasTrades -> AnalyticsNote(R.string.dashboard_bucket_empty)
+                            id == null -> Text(
+                                stringResource(R.string.dashboard_analytics_trade_count, point.tradeCount),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (point.hasTrades) point.bucketScore?.let { score ->
+                            Text(
+                                stringResource(R.string.dashboard_bucket_score, formatScore(score)),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         Text(
-                            text = formatScore(point.cumulativeScore),
-                            modifier = Modifier.weight(0.65f, fill = false),
-                            textAlign = TextAlign.End,
+                            text = stringResource(R.string.dashboard_bucket_cumulative, formatScore(point.cumulativeScore)),
                             color = scoreColor(point.cumulativeScore),
-                            style = MaterialTheme.typography.titleSmall.scoreStyle(),
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
@@ -245,108 +228,9 @@ private fun PerformanceDataDialog(
 }
 
 @Composable
-internal fun OutcomeRatioCard(summary: DashboardPeriodSummary) {
+internal fun TradeOutcomesCard(summary: DashboardPeriodSummary) {
     val scores = MaterialTheme.tradeLogSemanticColors
-    AnalyticsSection(R.string.dashboard_ratio_title) {
-        AnalyticsNote(R.string.dashboard_ratio_count_basis)
-        if (summary.winRate != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(12.dp).clip(MaterialTheme.shapes.extraSmall),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (summary.takeProfitCount > 0L) {
-                    Box(Modifier.weight(summary.takeProfitCount.toFloat()).fillMaxHeight().background(scores.positive))
-                }
-                if (summary.stopLossCount > 0L) {
-                    Box(Modifier.weight(summary.stopLossCount.toFloat()).fillMaxHeight().background(scores.negative))
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AnalyticsMetric(R.string.journal_tp, summary.takeProfitCount.toString(), Modifier.weight(1f), scores.positive)
-            AnalyticsMetric(R.string.journal_sl, summary.stopLossCount.toString(), Modifier.weight(1f), scores.negative)
-        }
-        if (summary.winRate == null) AnalyticsNote(R.string.dashboard_ratio_empty)
-    }
-}
-
-@Composable
-internal fun SetupPerformanceCard(setups: List<DashboardSetupPerformance>) {
-    AnalyticsSection(R.string.dashboard_setup_performance_title) {
-        if (setups.none { it.tradeCount > 0L }) {
-            AnalyticsNote(R.string.dashboard_setups_empty)
-        } else {
-            AnalyticsNote(R.string.dashboard_setup_chart_basis)
-            val maxMagnitude = remember(setups) { setups.maxOf { abs(it.score.toDouble()) } }
-            setups.forEachIndexed { index, setup ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SetupPerformanceRow(setup, maxMagnitude)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SetupPerformanceRow(setup: DashboardSetupPerformance, maxMagnitude: Double) {
-    val colors = MaterialTheme.colorScheme
-    val resultColor = scoreColor(setup.score)
-    val tagged = setup.tradeCount > 0L
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(setup.setup.label), style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = stringResource(R.string.dashboard_analytics_trade_count, setup.tradeCount),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant,
-                )
-            }
-            Text(
-                text = if (tagged) formatScore(setup.score) else stringResource(R.string.dashboard_no_trades_short),
-                modifier = Modifier.weight(0.55f, fill = false),
-                textAlign = TextAlign.End,
-                style = MaterialTheme.typography.titleSmall.scoreStyle(),
-                color = resultColor,
-            )
-        }
-        Canvas(
-            Modifier.fillMaxWidth().height(8.dp)
-                .clip(MaterialTheme.shapes.extraSmall).background(colors.surfaceVariant),
-        ) {
-            val zero = Offset(size.width / 2f, size.height / 2f)
-            drawLine(colors.outline, Offset(zero.x, 0f), Offset(zero.x, size.height), strokeWidth = 1.dp.toPx())
-            if (setup.score != 0L) {
-                // Signed numeric axis: negative to the left, positive to the right even in RTL.
-                val end = zero.x + (setup.score / maxMagnitude).toFloat() * zero.x
-                drawLine(resultColor, zero, Offset(end, zero.y), strokeWidth = size.height)
-            } else if (tagged) {
-                drawCircle(resultColor, radius = 3.dp.toPx(), center = zero)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun AnalyticsSummaryCard(summary: DashboardPeriodSummary) {
-    val colors = MaterialTheme.colorScheme
-    val scores = MaterialTheme.tradeLogSemanticColors
-    AnalyticsSection(R.string.dashboard_summary_title) {
-        val winRate = summary.winRate?.let { stringResource(R.string.dashboard_win_rate_value, it) }
-            ?: stringResource(R.string.dashboard_no_trades_short)
-        Surface(color = colors.surfaceContainer, shape = MaterialTheme.shapes.small) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AnalyticsMetric(R.string.journal_trade_count, summary.tradeCount.toString(), Modifier.weight(1f))
-                AnalyticsMetric(R.string.dashboard_win_rate, winRate, Modifier.weight(1f))
-            }
-        }
-        AnalyticsNote(R.string.dashboard_win_rate_note)
+    AnalyticsSection(R.string.dashboard_breakdown_title) {
         val cells = listOf(
             Triple(R.string.journal_tp, summary.takeProfitCount, scores.positive),
             Triple(R.string.journal_sl, summary.stopLossCount, scores.negative),
@@ -361,30 +245,62 @@ internal fun AnalyticsSummaryCard(summary: DashboardPeriodSummary) {
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        AnalyticsMetric(
-            R.string.dashboard_total_score,
-            if (summary.tradeCount > 0L) formatScore(summary.score) else stringResource(R.string.dashboard_no_trades_short),
-            color = scoreColor(summary.score),
-        )
-        AnalyticsNote(R.string.dashboard_score_note)
+        Text(stringResource(R.string.dashboard_ratio_title), style = MaterialTheme.typography.titleSmall)
+        AnalyticsNote(R.string.dashboard_ratio_count_basis)
+        if (summary.winRate != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(12.dp).clip(MaterialTheme.shapes.extraSmall),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (summary.takeProfitCount > 0L) {
+                    Box(Modifier.weight(summary.takeProfitCount.toFloat()).fillMaxHeight().background(scores.positive))
+                }
+                if (summary.stopLossCount > 0L) {
+                    Box(Modifier.weight(summary.stopLossCount.toFloat()).fillMaxHeight().background(scores.negative))
+                }
+            }
+        }
+        if (summary.winRate == null) AnalyticsNote(R.string.dashboard_ratio_empty)
     }
 }
 
 @Composable
-private fun AnalyticsMetric(
+internal fun SetupScoreBar(score: Long, maxMagnitude: Double, hasTrades: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val resultColor = scoreColor(score)
+    Canvas(
+        Modifier.fillMaxWidth().height(8.dp)
+            .clip(MaterialTheme.shapes.extraSmall).background(colors.surfaceVariant),
+    ) {
+        val zero = Offset(size.width / 2f, size.height / 2f)
+        drawLine(colors.outline, Offset(zero.x, 0f), Offset(zero.x, size.height), strokeWidth = 1.dp.toPx())
+        if (score != 0L) {
+            // Signed numeric axis: negative to the left, positive to the right even in RTL.
+            val end = zero.x + (score / maxMagnitude).toFloat() * zero.x
+            drawLine(resultColor, zero, Offset(end, zero.y), strokeWidth = size.height)
+        } else if (hasTrades) {
+            drawCircle(resultColor, radius = 3.dp.toPx(), center = zero)
+        }
+    }
+}
+
+@Composable
+internal fun AnalyticsMetric(
     @StringRes label: Int,
     value: String,
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurface,
+    emphasized: Boolean = false,
 ) {
     Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(stringResource(label), style = MaterialTheme.typography.bodyMedium)
-        Text(value, style = MaterialTheme.typography.titleLarge.scoreStyle(), color = color)
+        val style = if (emphasized) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
+        Text(value, style = style.scoreStyle(), color = color)
     }
 }
 
 @Composable
-private fun AnalyticsNote(@StringRes text: Int) {
+internal fun AnalyticsNote(@StringRes text: Int) {
     Text(
         text = stringResource(text),
         style = MaterialTheme.typography.bodyMedium,
@@ -393,7 +309,7 @@ private fun AnalyticsNote(@StringRes text: Int) {
 }
 
 @Composable
-private fun AnalyticsSection(
+internal fun AnalyticsSection(
     @StringRes title: Int,
     emphasized: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,

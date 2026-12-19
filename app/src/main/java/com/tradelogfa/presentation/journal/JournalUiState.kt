@@ -1,6 +1,7 @@
 package com.tradelogfa.presentation.journal
 
 import com.tradelogfa.domain.model.FinalResultType
+import com.tradelogfa.domain.model.MarketSchedule
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeId
 import com.tradelogfa.domain.repository.OnlineTradeFailure
@@ -28,6 +29,7 @@ internal data class JournalUiState(
     val onlineWriteFailure: OnlineTradeFailure? = null,
     val writeSuccess: JournalWriteSuccess? = null,
 ) {
+    val isMarketClosed: Boolean get() = MarketSchedule.isClosed(date)
     val isEditorOpen: Boolean get() = editor != null
     val editingTradeId: TradeId? get() = editor?.tradeId
     val selectedResultType: FinalResultType get() = editor?.draft?.resultType ?: FinalResultType.TAKE_PROFIT

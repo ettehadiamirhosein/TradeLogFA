@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tradelogfa.R
+import com.tradelogfa.domain.model.MarketSchedule
 import com.tradelogfa.presentation.components.PeriodStepper
 import com.tradelogfa.presentation.components.TradeHeading
 import com.tradelogfa.presentation.components.TradePanel
@@ -229,6 +230,9 @@ private fun MonthSummaryCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (!state.isLoading && state.errorMessage == null) {
+                        OutcomeCounts(state.monthlyOutcomeCounts)
+                    }
                 }
                 if (!state.isLoading && state.errorMessage == null && state.monthlyTradeCount > 0L) {
                     Text(
@@ -293,6 +297,17 @@ private fun WeekdayHeader() {
                     )
                 }
             }
+            Box(
+                modifier = Modifier.width(WeeklyOutcomeWidth).heightIn(min = 36.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.calendar_week_outcome_title),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
     }
 }
@@ -308,7 +323,7 @@ private fun CalendarMonthGrid(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Retain the seven Gregorian columns and 48 dp targets on unusually narrow screens.
         val columns = saturdayFirstWeekDays.size
-        val gridWidth = maxOf(maxWidth, 48.dp * columns + GridColumnSpacing * (columns - 1))
+        val gridWidth = maxOf(maxWidth, 48.dp * columns + WeeklyOutcomeWidth + GridColumnSpacing * columns)
         val scroll = if (maxWidth < gridWidth) Modifier.horizontalScroll(rememberScrollState()) else Modifier
         val monthLoaded = !state.isLoading && state.errorMessage == null
         Column(modifier = scroll.width(gridWidth), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -335,6 +350,10 @@ private fun CalendarMonthGrid(
                             )
                         }
                     }
+                    WeekOutcomeBox(
+                        counts = if (monthLoaded) state.outcomeCountsForWeek(week) else null,
+                        modifier = Modifier.width(WeeklyOutcomeWidth).fillMaxHeight(),
+                    )
                 }
             }
         }
@@ -422,6 +441,13 @@ private fun SelectedDaySummary(
             if (jalaliDate != null) {
                 Text(formatJalaliDate(jalaliDate), style = MaterialTheme.typography.bodySmall)
             }
+            if (MarketSchedule.isClosed(date)) {
+                Text(
+                    text = stringResource(R.string.market_closed_message),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (!state.isLoading && state.errorMessage == null) {
                 if (summary == null) {
                     Text(stringResource(R.string.selected_day_no_trades), style = MaterialTheme.typography.bodyMedium)
@@ -449,6 +475,60 @@ private fun SelectedDaySummary(
                 Text(stringResource(R.string.calendar_open_selected_day))
             }
         }
+    }
+}
+
+@Composable
+private fun WeekOutcomeBox(counts: CalendarOutcomeCounts?, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    val scores = MaterialTheme.tradeLogSemanticColors
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraSmall,
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        if (counts != null) {
+            Column(
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 4.dp).semantics(mergeDescendants = true) {},
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            ) {
+                Text(
+                    text = stringResource(R.string.calendar_tp_count, counts.takeProfitCount),
+                    color = scores.positive,
+                    style = MaterialTheme.typography.labelSmall.scoreStyle(),
+                    maxLines = 1,
+                )
+                Text(
+                    text = stringResource(R.string.calendar_sl_count, counts.stopLossCount),
+                    color = scores.negative,
+                    style = MaterialTheme.typography.labelSmall.scoreStyle(),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutcomeCounts(counts: CalendarOutcomeCounts, modifier: Modifier = Modifier) {
+    val scores = MaterialTheme.tradeLogSemanticColors
+    Row(
+        modifier = modifier.semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.calendar_tp_count, counts.takeProfitCount),
+            color = scores.positive,
+            style = MaterialTheme.typography.labelMedium.scoreStyle(),
+        )
+        Text(
+            text = stringResource(R.string.calendar_sl_count, counts.stopLossCount),
+            color = scores.negative,
+            style = MaterialTheme.typography.labelMedium.scoreStyle(),
+        )
     }
 }
 
@@ -513,3 +593,4 @@ private fun fullPersianWeekdayName(dayOfWeek: DayOfWeek): String = when (dayOfWe
 }
 
 private val GridColumnSpacing = 1.dp
+private val WeeklyOutcomeWidth = 68.dp

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tradelogfa.R
+import com.tradelogfa.presentation.components.KianexBrandHeader
 
 @Composable
 internal fun JournalFrame(
@@ -38,7 +40,12 @@ internal fun JournalFrame(
     val colors = MaterialTheme.colorScheme
     val bottomInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
     val navColor = colors.surfaceContainerLow
-    Column(Modifier.fillMaxSize().background(colors.background)) {
+    Column(
+        Modifier.fillMaxSize()
+            .background(colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+    ) {
+        KianexBrandHeader()
         Box(Modifier.weight(1f).fillMaxWidth().consumeWindowInsets(bottomInsets)) {
             content()
         }
@@ -59,6 +66,7 @@ internal fun JournalFrame(
                         JournalTab.DASHBOARD -> R.string.nav_dashboard to R.drawable.ic_journal_dashboard
                         JournalTab.CALENDAR -> R.string.nav_calendar to R.drawable.ic_journal_calendar
                         JournalTab.JOURNAL -> R.string.nav_journal to R.drawable.ic_journal_book
+                        JournalTab.PSYCHOLOGY -> R.string.nav_psychology to R.drawable.ic_journal_psychology
                     }
                     NavigationBarItem(
                         selected = selected,

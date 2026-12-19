@@ -77,7 +77,7 @@ class TradeLogV2IntegrationTest {
             assertMigratedTrades(repository)
             withContext(Dispatchers.IO) {
                 val db = database.openHelper.readableDatabase
-                assertEquals(2, db.version)
+                assertEquals(3, db.version)
                 db.query(
                     "SELECT symbol, direction, timeframe_minutes, session, setups, market_conditions, " +
                         "entry_reason, mistakes, strengths, lesson, description, image_ids FROM completed_trades",

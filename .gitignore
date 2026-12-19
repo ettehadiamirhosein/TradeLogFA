@@ -1,6 +1,8 @@
-# Gradle local state and build outputs
+# Gradle and Kotlin local state and build outputs
 .gradle/
+.kotlin/
 **/build/
+out/
 
 # Android local configuration and generated files
 local.properties
@@ -23,19 +25,30 @@ gradle-*-all.zip
 # IDE-specific local files
 .idea/
 *.iml
+*.ipr
+*.iws
 .vscode/
+
+# Installed third-party agent skills (pinned in skills-lock.json)
+/.agents/skills/
 
 # Environment files
 .env
 .env.*
 *.env
+*.env.*
+.envrc
 
 # API credentials and local secrets
 secrets.properties
 credentials.properties
+credentials.json
 api-keys.properties
 google-services.json
-service-account*.json
+client_secret*.json
+*service-account*.json
+*service_account*.json
+*firebase-adminsdk*.json
 *.pem
 *.p12
 *.pfx
@@ -46,6 +59,21 @@ service-account*.json
 *.keystore
 keystore.properties
 signing.properties
+
+# Local databases and SQLite sidecar files
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Logs and caches
+*.log
+*.log.*
+.cache/
 
 # Operating system files
 .DS_Store

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="auth_remember_login">مرا در این دستگاه به خاطر بسپار</string>
+    <string name="auth_remember_login_failed">تغییر اطلاعات ورود ذخیره‌شده انجام نشد. دوباره تلاش کنید.</string>
+    <string name="account_profile">حساب کاربری</string>
+    <string name="account_sign_out">خروج از حساب</string>
     <string name="local_journal_locked_title">ژورنال قفل است</string>
     <string name="local_journal_locked_message">قفل محلی آماده نیست. برنامه را ببندید و دوباره باز کنید.</string>
     <string name="app_name" translatable="false">KIANEX</string>
@@ -21,6 +25,7 @@
     <string name="calendar_picker_cancel">انصراف</string>
     <string name="calendar_picker_preview">انتخاب شما: %1$s</string>
     <string name="calendar_picker_current_month">انتخاب ماه جاری</string>
+    <string name="calendar_picker_future_month">ماه جاری یا یکی از ماه‌های گذشته را انتخاب کنید.</string>
     <string name="month_score">برآیند ماه</string>
     <string name="calendar_loading">در حال بارگذاری معاملات این ماه…</string>
     <string name="calendar_error_title">بارگذاری معاملات ناموفق بود</string>
@@ -30,6 +35,11 @@
     <string name="selected_day_no_trades">برای این روز معامله‌ای ثبت نشده است.</string>
     <string name="trade_count_format">%1$d معامله ثبت‌شده</string>
     <string name="day_score">برآیند روز</string>
+    <string name="calendar_tp_count">TP: %1$d</string>
+    <string name="calendar_sl_count">SL: %1$d</string>
+    <string name="calendar_week_outcome_title">TP / SL</string>
+    <string name="market_closed_title">بازار تعطیل است</string>
+    <string name="market_closed_message">شنبه و یکشنبه بازار تعطیل است؛ ثبت یا ویرایش معامله در این روزها امکان‌پذیر نیست.</string>
     <string name="calendar_date_legend">تاریخ میلادی، تاریخ خورشیدی و برآیند روز. برای دیدن ژورنال روی روز بزنید.</string>
     <string name="calendar_no_trades">بدون معامله</string>
     <string name="calendar_day_score_description">%1$d معامله، برآیند \u2066%2$s\u2069</string>

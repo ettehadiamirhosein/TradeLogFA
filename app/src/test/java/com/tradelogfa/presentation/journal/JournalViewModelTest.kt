@@ -81,6 +81,36 @@ class JournalViewModelTest {
     }
 
     @Test
+    fun `weekends block creating and editing while existing trades remain readable`() = runTest(dispatcher) {
+        val saturday = LocalDate.of(2026, 11, 14)
+        val existing = SavedTrade(
+            id = TradeId(1),
+            trade = CompletedTrade(
+                journalDate = GregorianJournalDate(saturday),
+                finalResult = TradeFinalResult.takeProfit(2),
+            ),
+        )
+        val repository = JournalTestRepository()
+        val journal = JournalViewModel(repository, saturday, startInEditor = true)
+
+        runCurrent()
+        repository.emit(saturday, listOf(existing))
+        runCurrent()
+
+        assertTrue(journal.uiState.value.isMarketClosed)
+        assertFalse(journal.uiState.value.isEditorOpen)
+        assertEquals(1, journal.uiState.value.tradeCount)
+        journal.startCreating()
+        assertFalse(journal.uiState.value.isEditorOpen)
+        journal.startEditing(existing)
+        assertFalse(journal.uiState.value.isEditorOpen)
+        journal.submitTrade()
+        runCurrent()
+        assertEquals(0, repository.createCallCount)
+        assertEquals(0, repository.updateCallCount)
+    }
+
+    @Test
     fun `valid TP registration persists and resets form`() = runTest(dispatcher) {
         val repository = JournalTestRepository()
         val viewModel = JournalViewModel(repository, date)

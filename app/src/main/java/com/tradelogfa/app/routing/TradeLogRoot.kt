@@ -2,7 +2,6 @@ package com.tradelogfa.app.routing
 
 import android.content.pm.ApplicationInfo
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -48,9 +48,10 @@ import com.tradelogfa.app.account.AccountTradeSessionState
 import com.tradelogfa.app.account.OnlineJournalController
 import com.tradelogfa.app.auth.AuthRoute
 import com.tradelogfa.app.security.AppLockRoute
-import com.tradelogfa.domain.model.AppLockState
+import com.tradelogfa.app.security.CredentialWindowProtection
 import com.tradelogfa.domain.model.AuthSession
 import com.tradelogfa.domain.model.AuthUserId
+import com.tradelogfa.domain.repository.PsychologyJournalRepository
 import com.tradelogfa.domain.repository.TradeRepository
 import com.tradelogfa.presentation.auth.AuthViewModel
 import com.tradelogfa.presentation.auth.AuthViewModelFactory
@@ -64,7 +65,10 @@ import com.tradelogfa.presentation.dashboard.DashboardScreen
 import com.tradelogfa.presentation.dashboard.DashboardViewModel
 import com.tradelogfa.presentation.dashboard.DashboardViewModelFactory
 import com.tradelogfa.presentation.debug.DebugAccountConsentScreen
-import com.tradelogfa.presentation.debug.DebugModeToolbar
+import com.tradelogfa.presentation.auth.AccountProfileSheet
+import com.tradelogfa.app.account.OnlineJournalReadStatus
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import com.tradelogfa.presentation.debug.SecureRouteStatusScreen
 import com.tradelogfa.presentation.journal.JournalEditorSession
 import com.tradelogfa.presentation.journal.JournalImageLoader
@@ -74,26 +78,33 @@ import com.tradelogfa.presentation.journal.JournalViewModelFactory
 import com.tradelogfa.presentation.journal.OnlineJournalStatusPanel
 import com.tradelogfa.presentation.journal.TradeEditorActions
 import com.tradelogfa.presentation.journal.sampledBitmap
+import com.tradelogfa.presentation.psychology.PsychologyEditorSession
 import com.tradelogfa.presentation.security.AppLockViewModel
 import com.tradelogfa.presentation.security.AppLockViewModelFactory
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
 fun TradeLogRoot(
     activity: FragmentActivity,
     appContainer: AppContainer,
 ) {
-    SecureModeWindow(activity)
-    if (appContainer.isAccountAuthConfigured) {
-        AccountModeRuntime(activity, appContainer, onExitMode = null)
-        return
+    val accountsEnabled = activity.resources.getBoolean(R.bool.debug_account_mode_enabled)
+    if (accountsEnabled) {
+        CredentialWindowProtection(activity.window, required = true)
+        if (appContainer.isAccountAuthConfigured) {
+            AccountModeRuntime(activity, appContainer, onExitMode = null)
+            return
+        }
     }
-    val isDebuggable = activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    val canOpenAccountMode =
+        activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            accountsEnabled
     // Neither the request nor the confirmation survives Activity recreation.
     var entry by remember { mutableStateOf(JournalEntry.LOCAL) }
     fun handleEntryAction(action: JournalEntryAction) {
-        entry = entry.after(action, isDebuggable)
+        entry = entry.after(action, canOpenAccountMode)
     }
     val returnToLocal = { handleEntryAction(JournalEntryAction.RETURN_TO_LOCAL) }
 
@@ -101,7 +112,7 @@ fun TradeLogRoot(
         JournalEntry.LOCAL -> LocalJournalHost(
             activity = activity,
             appContainer = appContainer,
-            onOpenAccountMode = if (isDebuggable) {
+            onOpenAccountMode = if (canOpenAccountMode) {
                 { handleEntryAction(JournalEntryAction.REQUEST_ACCOUNT) }
             } else {
                 null
@@ -136,6 +147,7 @@ private fun LegacyJournalHost(
     TradeJournalContent(
         owner = owner,
         tradeRepository = repository,
+        psychologyRepository = appContainer.psychologyRepository,
         navigationStateKey = "legacy",
         accountConsumerContext = null,
         editorAccess = editorAccess,
@@ -166,7 +178,9 @@ private fun LocalJournalHost(
         ViewModelProvider(activity, LocalEditorMemory.factory)[LocalEditorMemory::class.java]
     }
     val picker = rememberJournalPhotoPicker(editorMemory.pendingPhoto)
-    val editorAccess = remember(editorMemory, picker) { JournalEditorAccess(editorMemory.session, picker) }
+    val editorAccess = remember(editorMemory, picker) {
+        JournalEditorAccess(editorMemory.session, picker, editorMemory.psychology)
+    }
     DisposableEffect(activity, editorMemory) {
         onDispose { if (!activity.isChangingConfigurations) editorMemory.clearDraft() }
     }
@@ -179,7 +193,10 @@ private fun LocalJournalHost(
     }
     ModeBackgroundLock(lockController)
 
-    when (resolveLocalJournalAccess(lockState)) {
+    val access = resolveLocalJournalAccess(lockState)
+    CredentialWindowProtection(activity.window, access.requiresSecureWindow(showLockSettings))
+
+    when (access) {
         LocalJournalAccess.REQUIRES_UNLOCK -> AppLockRoute(
             activity = activity,
             viewModel = lockViewModel,
@@ -243,21 +260,11 @@ private fun AccountModeRuntime(
     val scope = rememberCoroutineScope()
     val consumerRegistry = remember { AccountConsumerRegistry() }
     val authOwner = remember { SimpleViewModelStoreOwner() }
-    val lockOwner = remember { SimpleViewModelStoreOwner() }
     val authViewModel = remember(authOwner) {
         ViewModelProvider(
             authOwner,
-            AuthViewModelFactory(appContainer.authRepository),
+            AuthViewModelFactory(appContainer.authRepository, appContainer.rememberedLoginStore),
         )[AuthViewModel::class.java]
-    }
-    val lockController = remember {
-        appContainer.createAppLockController(scope)
-    }
-    val lockViewModel = remember(lockOwner, lockController) {
-        ViewModelProvider(
-            lockOwner,
-            AppLockViewModelFactory(lockController),
-        )[AppLockViewModel::class.java]
     }
     val sessionManager = remember {
         AccountTradeSessionManager(
@@ -265,7 +272,6 @@ private fun AccountModeRuntime(
             storeFactory = appContainer.accountTradeStoreFactory,
             scope = scope,
             beforeStoreClose = consumerRegistry::closeConsumers,
-            safetyLatch = appContainer.accountSessionSafetyLatch,
         )
     }
     val authUiState by authViewModel.uiState.collectAsStateWithLifecycle()
@@ -274,12 +280,9 @@ private fun AccountModeRuntime(
     val accountJournalKey = activeJournal?.let { it.accountId to it.tradeRepository }
     val editorAccess = rememberOnlineJournalEditorAccess(accountJournalKey)
     val accountNavigationState = key(accountJournalKey) { rememberSaveableStateHolder() }
-    val appLockState by lockController.state.collectAsStateWithLifecycle()
-    var showLockSettings by rememberSaveable { mutableStateOf(false) }
     var logoutPending by rememberSaveable { mutableStateOf(false) }
-    var logoutAccessCloseFailed by remember { mutableStateOf(false) }
     var logoutRetryNonce by remember { mutableIntStateOf(0) }
-    val sessionLockPolicy = remember { SessionLockPolicy() }
+    var logoutStarted by remember { mutableStateOf(false) }
     val navigationGenerationTracker = remember { AccountNavigationGeneration() }
     var accountNavigationGeneration by remember { mutableIntStateOf(0) }
 
@@ -290,34 +293,24 @@ private fun AccountModeRuntime(
             } finally {
                 sessionManager.close()
                 authOwner.viewModelStore.clear()
-                lockOwner.viewModelStore.clear()
-                lockController.close()
             }
         }
     }
-    ModeBackgroundLock(lockController)
 
-    LaunchedEffect(authUiState.session, logoutPending, logoutRetryNonce) {
+    LaunchedEffect(authUiState.session, logoutPending, logoutRetryNonce, authUiState.isSubmitting) {
         accountNavigationGeneration = navigationGenerationTracker.onSession(authUiState.session)
-        if (sessionLockPolicy.shouldLock(authUiState.session)) {
-            lockController.lock()
-        }
         when (authUiState.session) {
             AuthSession.Resolving -> Unit
             AuthSession.SignedOut -> {
-                logoutAccessCloseFailed = false
                 logoutPending = false
-                showLockSettings = false
+                logoutStarted = false
             }
 
             is AuthSession.SignedIn -> {
-                if (logoutPending && !authUiState.isSubmitting) {
-                    lockController.lock()
-                    if (sessionManager.suspendAccess()) {
-                        authViewModel.signOut()
-                    } else {
-                        logoutAccessCloseFailed = true
-                    }
+                if (logoutPending && !authUiState.isSubmitting && !logoutStarted) {
+                    logoutStarted = true
+                    sessionManager.suspendAccess()
+                    authViewModel.signOut()
                 }
             }
         }
@@ -326,14 +319,13 @@ private fun AccountModeRuntime(
     val route = resolveSecureAccountRoute(
         authSession = authUiState.session,
         accountSessionState = accountSessionState,
-        appLockState = appLockState,
         logoutPending = logoutPending,
     )
 
     if (
         logoutPending &&
         !authUiState.isSubmitting &&
-        (authUiState.error != null || logoutAccessCloseFailed) &&
+        authUiState.error != null &&
         authUiState.session is AuthSession.SignedIn
     ) {
         SecureRouteStatusScreen(
@@ -342,7 +334,7 @@ private fun AccountModeRuntime(
             loading = false,
             primaryLabel = stringResource(R.string.debug_retry_logout),
             onPrimary = {
-                logoutAccessCloseFailed = false
+                logoutStarted = false
                 logoutRetryNonce += 1
             },
             secondaryLabel = onExitMode?.let { stringResource(R.string.debug_change_mode) },
@@ -367,23 +359,12 @@ private fun AccountModeRuntime(
             onSecondary = onExitMode,
         )
 
-        is SecureAccountRoute.LocalLock -> AppLockRoute(
-            activity = activity,
-            viewModel = lockViewModel,
-            biometricAuthenticator = appContainer.biometricAuthenticator,
-            onCancel = onExitMode ?: activity::finish,
-        )
-
         is SecureAccountRoute.Journal -> {
             val activeSession = accountSessionState as? AccountTradeSessionState.Active
             if (activeSession == null || activeSession.accountId != route.accountId) {
-                FailedClosedAccountScreen(onExitMode)
-            } else if (showLockSettings) {
-                AppLockRoute(
-                    activity = activity,
-                    viewModel = lockViewModel,
-                    biometricAuthenticator = appContainer.biometricAuthenticator,
-                    onCancel = { showLockSettings = false },
+                FailedClosedAccountScreen(
+                    onExitMode = onExitMode,
+                    onLogout = { logoutPending = true },
                 )
             } else {
                 accountNavigationState.SaveableStateProvider("active-journal") {
@@ -392,21 +373,21 @@ private fun AccountModeRuntime(
                         accountEmail = (authUiState.session as? AuthSession.SignedIn)?.user?.email,
                         tradeRepository = activeSession.tradeRepository,
                         onlineJournal = activeSession.onlineJournal,
+                        psychologyRepository = activeSession.psychologyRepository,
                         navigationGeneration = accountNavigationGeneration,
                         consumerRegistry = consumerRegistry,
                         editorAccess = editorAccess,
-                        onOpenSecurity = { showLockSettings = true },
-                        onLogout = {
-                            logoutPending = true
-                            lockController.lock()
-                        },
+                        onLogout = { logoutPending = true },
                         onExitMode = onExitMode,
                     )
                 }
             }
         }
 
-        SecureAccountRoute.FailedClosed -> FailedClosedAccountScreen(onExitMode)
+        SecureAccountRoute.FailedClosed -> FailedClosedAccountScreen(
+            onExitMode = onExitMode,
+            onLogout = { logoutPending = true },
+        )
     }
 }
 
@@ -416,14 +397,15 @@ private fun AccountJournalHost(
     accountEmail: String?,
     tradeRepository: TradeRepository,
     onlineJournal: OnlineJournalController?,
+    psychologyRepository: PsychologyJournalRepository,
     navigationGeneration: Int,
     consumerRegistry: AccountConsumerRegistry,
     editorAccess: JournalEditorAccess,
-    onOpenSecurity: () -> Unit,
     onLogout: () -> Unit,
     onExitMode: (() -> Unit)?,
 ) {
     key(accountId.value) {
+        var showProfile by rememberSaveable { mutableStateOf(false) }
         val onlineState = onlineJournal?.let { journal ->
             ReportOnlineJournalVisibility(journal)
             val state by journal.state.collectAsStateWithLifecycle()
@@ -435,18 +417,28 @@ private fun AccountJournalHost(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
             ),
         ) {
-            DebugModeToolbar(
-                accountMode = true,
-                accountEmail = accountEmail,
-                onChangeMode = onExitMode,
-                onOpenSecurity = onOpenSecurity,
-                onLogout = onLogout,
-            )
-            if (onlineJournal != null && onlineState?.snapshot != null) {
+            if (showProfile) {
+                AccountProfileSheet(
+                    email = accountEmail,
+                    onDismiss = { showProfile = false },
+                    onLogout = { showProfile = false; onLogout() },
+                    onChangeMode = onExitMode,
+                ) {
+                    if (onlineJournal != null && onlineState != null) {
+                        OnlineJournalStatusPanel(onlineState, onRefresh = onlineJournal::refresh)
+                    }
+                }
+            }
+            if (onlineJournal != null && onlineState?.snapshot != null &&
+                (onlineState.readStatus is OnlineJournalReadStatus.Failed || onlineState.writeOperation != null)
+            ) {
                 OnlineJournalStatusPanel(onlineState, onRefresh = onlineJournal::refresh)
             }
             Box(modifier = Modifier.weight(1f)) {
                 if (onlineJournal != null && onlineState != null && onlineState.snapshot == null) {
+                    TextButton(onClick = { showProfile = true }, modifier = Modifier.align(Alignment.TopEnd)) {
+                        Text(stringResource(R.string.account_profile))
+                    }
                     OnlineJournalStatusPanel(
                         onlineState, onRefresh = onlineJournal::refresh, modifier = Modifier.align(Alignment.Center),
                     )
@@ -461,6 +453,8 @@ private fun AccountJournalHost(
                     TradeJournalContent(
                         owner = owner,
                         tradeRepository = tradeRepository,
+                        psychologyRepository = psychologyRepository,
+                        onOpenProfile = { showProfile = true },
                         navigationStateKey = "${accountId.value}:$navigationGeneration",
                         accountConsumerContext = AccountConsumerContext(
                             accountId = accountId,
@@ -496,11 +490,13 @@ private fun ReportOnlineJournalVisibility(journal: OnlineJournalController) {
 private fun TradeJournalContent(
     owner: ViewModelStoreOwner,
     tradeRepository: TradeRepository,
+    psychologyRepository: PsychologyJournalRepository,
     navigationStateKey: String,
     accountConsumerContext: AccountConsumerContext?,
     editorAccess: JournalEditorAccess,
     onOpenSecurity: (() -> Unit)? = null,
     onOpenAccountMode: (() -> Unit)? = null,
+    onOpenProfile: (() -> Unit)? = null,
 ) {
     val jalaliDateConverter = remember { AndroidJalaliDateConverter() }
     val pageState = rememberSaveableStateHolder()
@@ -509,6 +505,9 @@ private fun TradeJournalContent(
     }
     var savedMonth by rememberSaveable(navigationStateKey) { mutableStateOf(YearMonth.now()) }
     var savedDay by rememberSaveable(navigationStateKey) { mutableStateOf<LocalDate?>(null) }
+    val psychologyDay = rememberSaveable(navigationStateKey, saver = psychologyDaySaver) {
+        MutableStateFlow<LocalDate?>(null)
+    }
     val calendarViewModel = remember(owner, tradeRepository) {
         ViewModelProvider(
             owner,
@@ -573,6 +572,21 @@ private fun TradeJournalContent(
         return
     }
 
+    if (navigation.tab == JournalTab.PSYCHOLOGY) {
+        pageState.SaveableStateProvider("psychology") {
+            PsychologyRoute(
+                owner = owner,
+                repository = psychologyRepository,
+                editorSession = editorAccess.psychologySession,
+                selectedDay = psychologyDay,
+                jalaliDateConverter = jalaliDateConverter,
+                onBack = { navigation = navigation.back() },
+                onSelectTab = ::selectTab,
+            )
+        }
+        return
+    }
+
     JournalFrame(navigation.tab, onSelectTab = ::selectTab) {
         if (navigation.calendarOpen) {
             pageState.SaveableStateProvider("calendar") {
@@ -600,11 +614,15 @@ private fun TradeJournalContent(
                     onOpenJournalDay = { openDay(it) },
                     onAddTradeToday = { openDay(LocalDate.now(), launchEditor = true) },
                     onSelectPeriod = dashboardViewModel::selectPeriod,
+                    onSelectPeriodDate = dashboardViewModel::selectPeriodDate,
+                    onStepPeriod = dashboardViewModel::stepPeriod,
+                    onSelectDimension = dashboardViewModel::selectDimension,
                     onUpdateFilters = dashboardViewModel::updateFilters,
                     onResetFilters = dashboardViewModel::resetFilters,
                     onRetry = dashboardViewModel::retry,
                     onOpenSecurity = onOpenSecurity,
                     onOpenAccountMode = onOpenAccountMode,
+                    onOpenProfile = onOpenProfile,
                 )
             }
         }
@@ -709,47 +727,40 @@ private fun JournalRoute(
 private fun rememberOnlineJournalEditorAccess(scope: Any?): JournalEditorAccess {
     val session = remember(scope) { JournalEditorSession() }
     val pending = remember(session) { PendingJournalPhotoResult() }
+    val psychology = remember(session) { PsychologyEditorSession() }
     val picker = key(session) { rememberJournalPhotoPicker(pending) }
     DisposableEffect(session, pending) {
         onDispose {
             pending.deliver = null
             session.replace(null)
+            psychology.draft.value = null
         }
     }
-    return remember(session, picker) { JournalEditorAccess(session, picker) }
+    return remember(session, picker, psychology) { JournalEditorAccess(session, picker, psychology) }
 }
 
 private data class JournalEditorAccess(
     val session: JournalEditorSession,
     val launchPhotoPicker: LaunchJournalPhotoPicker?,
+    val psychologySession: PsychologyEditorSession,
 )
 
 /** A local draft survives rotation in memory only; it is never serialized with saved UI state. */
 private class LocalEditorMemory : ViewModel() {
     val session = JournalEditorSession()
     val pendingPhoto = PendingJournalPhotoResult()
+    val psychology = PsychologyEditorSession()
 
     fun clearDraft() {
         session.replace(null)
         pendingPhoto.deliver = null
+        psychology.draft.value = null
     }
 
     override fun onCleared() = clearDraft()
 
     companion object {
         val factory = viewModelFactory { initializer { LocalEditorMemory() } }
-    }
-}
-
-@Composable
-private fun SecureModeWindow(activity: FragmentActivity) {
-    DisposableEffect(activity) {
-        val wasSecure = activity.window.attributes.flags and
-            WindowManager.LayoutParams.FLAG_SECURE != 0
-        if (!wasSecure) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            if (!wasSecure) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
     }
 }
 
@@ -775,13 +786,15 @@ private fun ModeBackgroundLock(lockController: com.tradelogfa.app.security.AppLo
 }
 
 @Composable
-private fun FailedClosedAccountScreen(onExitMode: (() -> Unit)?) {
+private fun FailedClosedAccountScreen(onExitMode: (() -> Unit)?, onLogout: (() -> Unit)? = null) {
     SecureRouteStatusScreen(
         title = stringResource(R.string.debug_account_failed_title),
         message = stringResource(R.string.debug_account_failed_message),
         loading = false,
-        primaryLabel = onExitMode?.let { stringResource(R.string.debug_change_mode) },
-        onPrimary = onExitMode,
+        primaryLabel = onLogout?.let { stringResource(R.string.account_sign_out) },
+        onPrimary = onLogout,
+        secondaryLabel = onExitMode?.let { stringResource(R.string.debug_change_mode) },
+        onSecondary = onExitMode,
     )
 }
 
@@ -794,13 +807,21 @@ private data class AccountConsumerContext(
     val registry: AccountConsumerRegistry,
 )
 
+private val psychologyDaySaver = Saver<MutableStateFlow<LocalDate?>, Long>(
+    save = { it.value?.toEpochDay() },
+    restore = { MutableStateFlow(LocalDate.ofEpochDay(it)) },
+)
+
 private val journalNavigationSaver = listSaver<JournalNavigation, Any>(
-    save = { listOf(it.calendarOpen, it.journalDate?.toEpochDay() ?: Long.MIN_VALUE, it.launchEditor) },
+    save = {
+        listOf(it.calendarOpen, it.journalDate?.toEpochDay() ?: Long.MIN_VALUE, it.launchEditor, it.psychologyOpen)
+    },
     restore = {
         JournalNavigation(
             calendarOpen = it[0] as Boolean,
             journalDate = (it[1] as Long).takeUnless { day -> day == Long.MIN_VALUE }?.let(LocalDate::ofEpochDay),
             launchEditor = it[2] as Boolean,
+            psychologyOpen = it.getOrNull(3) as? Boolean ?: false,
         )
     },
 )

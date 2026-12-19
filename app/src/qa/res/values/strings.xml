@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">KIANEX QA</string>
+    <!-- Shared auth code references this resource; QA never configures a client. -->
+    <string name="default_web_client_id" translatable="false" />
+</resources>

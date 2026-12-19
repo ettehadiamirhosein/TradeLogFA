@@ -93,7 +93,7 @@ internal fun formatScore(score: Long): String = when {
     else -> score.toString()
 }
 
-private fun Int.toPersianDigits(): String = buildString {
+internal fun Int.toPersianDigits(): String = buildString {
     this@toPersianDigits.toString().forEach { character ->
         append(
             when (character) {

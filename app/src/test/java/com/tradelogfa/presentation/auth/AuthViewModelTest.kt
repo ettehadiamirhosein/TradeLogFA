@@ -7,6 +7,8 @@ import com.tradelogfa.domain.model.AuthSession
 import com.tradelogfa.domain.model.AuthUser
 import com.tradelogfa.domain.model.AuthUserId
 import com.tradelogfa.domain.repository.FakeAuthRepository
+import com.tradelogfa.domain.repository.RememberedLogin
+import com.tradelogfa.domain.repository.RememberedLoginStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -33,6 +35,39 @@ class AuthViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `only a successful opted in login is filled on return and can be forgotten`() = runTest(dispatcher) {
+        val store = object : RememberedLoginStore {
+            var saved: RememberedLogin? = null
+            override suspend fun load() = saved
+            override suspend fun save(login: RememberedLogin) { saved = login }
+            override suspend fun clear() { saved = null }
+        }
+        val repository = configuredRepository(AuthSession.SignedOut)
+        val model = AuthViewModel(repository, store)
+        runCurrent()
+        model.updateEmail("trader@example.com")
+        model.updatePassword("test-password")
+        model.setRememberLogin(true)
+        repository.nextUserResult = AuthResult.Failure(AuthError.INVALID_CREDENTIALS)
+        model.signInWithEmail()
+        runCurrent()
+        assertEquals(null, store.saved)
+        repository.nextUserResult = AuthResult.Success(authUser(verified = true))
+        model.signInWithEmail()
+        runCurrent()
+        model.signOut()
+        runCurrent()
+        assertTrue(model.uiState.value.rememberLogin)
+        assertEquals("trader@example.com", model.uiState.value.emailInput)
+        assertEquals("test-password", model.uiState.value.passwordInput)
+        model.updateEmail("other@example.com")
+        assertEquals("", model.uiState.value.passwordInput)
+        model.setRememberLogin(false)
+        runCurrent()
+        assertEquals(null, store.saved)
     }
 
     @Test

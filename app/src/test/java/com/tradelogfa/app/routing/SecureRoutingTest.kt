@@ -10,6 +10,7 @@ import com.tradelogfa.domain.model.CompletedTrade
 import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeId
+import com.tradelogfa.domain.repository.FakePsychologyJournalRepository
 import com.tradelogfa.domain.repository.TradeRepository
 import java.time.YearMonth
 import kotlinx.coroutines.flow.Flow
@@ -62,7 +63,6 @@ class SecureRoutingTest {
             resolveSecureAccountRoute(
                 AuthSession.SignedOut,
                 AccountTradeSessionState.SignedOut,
-                AppLockState.Unconfigured,
                 logoutPending = false,
             ),
         )
@@ -71,8 +71,7 @@ class SecureRoutingTest {
             SecureAccountRoute.Authentication,
             resolveSecureAccountRoute(
                 AuthSession.SignedIn(user),
-                AccountTradeSessionState.Active(user.id, EmptyRoutingTradeRepository),
-                AppLockState.Unlocked,
+                activeAccount(user.id),
                 logoutPending = false,
             ),
         )
@@ -86,36 +85,21 @@ class SecureRoutingTest {
             SecureAccountRoute.FailedClosed,
             resolveSecureAccountRoute(
                 AuthSession.SignedIn(signedInUser),
-                AccountTradeSessionState.Active(
-                    AuthUserId("account-b"),
-                    EmptyRoutingTradeRepository,
-                ),
-                AppLockState.Unlocked,
+                activeAccount(AuthUserId("account-b")),
                 logoutPending = false,
             ),
         )
     }
 
     @Test
-    fun `matching verified account routes only through local lock policy`() {
+    fun `matching verified account routes directly to the account journal`() {
         val user = authUser("account-a")
-        val active = AccountTradeSessionState.Active(user.id, EmptyRoutingTradeRepository)
 
         assertEquals(
             SecureAccountRoute.Journal(user.id),
             resolveSecureAccountRoute(
                 AuthSession.SignedIn(user),
-                active,
-                AppLockState.Unconfigured,
-                logoutPending = false,
-            ),
-        )
-        assertEquals(
-            SecureAccountRoute.LocalLock(user.id),
-            resolveSecureAccountRoute(
-                AuthSession.SignedIn(user),
-                active,
-                AppLockState.Locked(),
+                activeAccount(user.id),
                 logoutPending = false,
             ),
         )
@@ -129,8 +113,7 @@ class SecureRoutingTest {
             SecureAccountRoute.Loading,
             resolveSecureAccountRoute(
                 AuthSession.SignedIn(user),
-                AccountTradeSessionState.Active(user.id, EmptyRoutingTradeRepository),
-                AppLockState.Unlocked,
+                activeAccount(user.id),
                 logoutPending = true,
             ),
         )
@@ -152,16 +135,7 @@ class SecureRoutingTest {
     }
 
     @Test
-    fun `logout and account switch always require a fresh local unlock`() {
-        val policy = SessionLockPolicy()
-        assertFalse(policy.shouldLock(AuthSession.SignedIn(authUser("account-a"))))
-        assertFalse(policy.shouldLock(AuthSession.SignedIn(authUser("account-a"))))
-        assertTrue(policy.shouldLock(AuthSession.SignedIn(authUser("account-b"))))
-        assertTrue(policy.shouldLock(AuthSession.SignedOut))
-    }
-
-    @Test
-    fun `configured local lock blocks both journal modes until unlock`() {
+    fun `configured local lock blocks the local journal until unlock`() {
         assertEquals(
             LocalJournalAccess.REQUIRES_UNLOCK,
             resolveLocalJournalAccess(AppLockState.Locked()),
@@ -189,6 +163,23 @@ class SecureRoutingTest {
     }
 
     @Test
+    fun `local journal releases the secure window on unlock and protects PIN settings and relock`() {
+        fun requiresSecureWindow(lock: AppLockState, settings: Boolean = false) =
+            resolveLocalJournalAccess(lock).requiresSecureWindow(settings)
+
+        assertFalse(requiresSecureWindow(AppLockState.Unconfigured))
+        assertTrue(requiresSecureWindow(AppLockState.Unconfigured, settings = true))
+        assertTrue(requiresSecureWindow(AppLockState.Locked()))
+        assertTrue(requiresSecureWindow(AppLockState.Unlocking))
+        assertFalse(requiresSecureWindow(AppLockState.Unlocked))
+        assertTrue(requiresSecureWindow(AppLockState.Unlocked, settings = true))
+        assertFalse(requiresSecureWindow(AppLockState.Unlocked))
+        assertTrue(requiresSecureWindow(AppLockState.Locked()))
+        assertTrue(requiresSecureWindow(AppLockState.RecoveryRequired))
+        assertFalse(requiresSecureWindow(AppLockState.Closed, settings = true))
+    }
+
+    @Test
     fun `logout and account changes rotate navigation generation`() {
         val generation = AccountNavigationGeneration()
         val accountA = AuthSession.SignedIn(authUser("account-a"))
@@ -206,6 +197,10 @@ class SecureRoutingTest {
         assertTrue(switchedGeneration > reloginGeneration)
     }
 }
+
+private fun activeAccount(id: AuthUserId) = AccountTradeSessionState.Active(
+    id, EmptyRoutingTradeRepository, FakePsychologyJournalRepository(),
+)
 
 private fun authUser(id: String, verified: Boolean = true): AuthUser = AuthUser(
     id = AuthUserId(id),

@@ -9,6 +9,21 @@ import org.junit.Test
 
 class JournalNavigationTest {
     @Test
+    fun `psychology tab is independent of the open trade day and can return to journal today`() {
+        val today = LocalDate.of(2026, 12, 1)
+        val tradeDay = JournalNavigation(calendarOpen = true).openDay(today.minusDays(3), launchEditor = true)
+        val psychology = tradeDay.selectTab(JournalTab.PSYCHOLOGY, today)
+
+        assertEquals(JournalTab.PSYCHOLOGY, psychology.tab)
+        assertNull(psychology.journalDate)
+        assertFalse(psychology.launchEditor)
+        assertEquals(psychology, psychology.selectTab(JournalTab.PSYCHOLOGY, today))
+        assertEquals(JournalNavigation(), psychology.back())
+        assertEquals(today, psychology.selectTab(JournalTab.JOURNAL, today).journalDate)
+        assertEquals(JournalTab.CALENDAR, psychology.selectTab(JournalTab.CALENDAR, today).tab)
+    }
+
+    @Test
     fun `quick add opens the editor and returns to dashboard`() {
         val dashboard = JournalNavigation()
         val today = LocalDate.of(2026, 12, 1)

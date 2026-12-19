@@ -1,6 +1,5 @@
 package com.tradelogfa.app.security
 
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,13 +22,7 @@ fun AppLockRoute(
     val biometricAvailability = biometricAuthenticator.availability()
 
     DisposableEffect(activity, biometricAuthenticator) {
-        val wasSecure = activity.window.attributes.flags and
-            WindowManager.LayoutParams.FLAG_SECURE != 0
-        if (!wasSecure) activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose {
-            biometricAuthenticator.cancel()
-            if (!wasSecure) activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        onDispose(biometricAuthenticator::cancel)
     }
 
     BackHandler {

@@ -1,9 +1,7 @@
 package com.tradelogfa.app.auth
 
 import android.app.Activity
-import android.view.WindowManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tradelogfa.BuildConfig
@@ -20,21 +18,10 @@ fun AuthRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val serverClientId = BuildConfig.SUPABASE_GOOGLE_WEB_CLIENT_ID
-    DisposableEffect(activity) {
-        val wasSecure = activity.window.attributes.flags and
-            WindowManager.LayoutParams.FLAG_SECURE != 0
-        if (!wasSecure) {
-            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
-        onDispose {
-            if (!wasSecure) {
-                activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
-        }
-    }
 
     AuthScreen(
         state = state,
+        onRememberLoginChanged = viewModel::setRememberLogin,
         onEmailChanged = viewModel::updateEmail,
         onPasswordChanged = viewModel::updatePassword,
         onPasswordConfirmationChanged = viewModel::updatePasswordConfirmation,

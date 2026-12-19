@@ -11,6 +11,7 @@ enum class AuthPage {
 }
 
 enum class AuthUiError {
+    REMEMBER_LOGIN_FAILED,
     INVALID_EMAIL,
     EMAIL_NOT_CONFIRMED,
     WEAK_PASSWORD,
@@ -42,6 +43,7 @@ data class AuthUiState(
     val page: AuthPage = AuthPage.LOGIN,
     val emailInput: String = "",
     val passwordInput: String = "",
+    val rememberLogin: Boolean = false,
     val passwordConfirmationInput: String = "",
     val recoveryCodeInput: String = "",
     val isSubmitting: Boolean = false,

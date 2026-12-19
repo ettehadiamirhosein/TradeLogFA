@@ -2,6 +2,7 @@ package com.tradelogfa.presentation.calendar
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tradelogfa.domain.model.FinalResultType
 import com.tradelogfa.domain.model.GregorianJournalDate
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.repository.TradeRepository
@@ -188,9 +189,25 @@ private fun List<SavedTrade>.toMonthContent(month: YearMonth): CalendarMonthCont
     val daySummaries = completedTrades
         .groupBy { it.journalDate }
         .map { (date, trades) ->
+            var takeProfitCount = 0L
+            var stopLossCount = 0L
+            for (trade in trades) {
+                val result = trade.finalResult
+                when (result.type) {
+                    FinalResultType.TAKE_PROFIT ->
+                        takeProfitCount = Math.addExact(takeProfitCount, checkNotNull(result.level).toLong())
+                    FinalResultType.STOP_LOSS ->
+                        stopLossCount = Math.addExact(stopLossCount, checkNotNull(result.level).toLong())
+                    FinalResultType.BREAK_EVEN,
+                    FinalResultType.MANUAL_CLOSE,
+                    -> Unit
+                }
+            }
             date.value to CalendarDaySummary(
                 tradeCount = trades.size,
                 score = TradeScoreCalculator.dailyScore(trades, date),
+                takeProfitCount = takeProfitCount,
+                stopLossCount = stopLossCount,
             )
         }
         .toMap()

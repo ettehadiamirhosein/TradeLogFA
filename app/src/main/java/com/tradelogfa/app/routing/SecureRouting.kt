@@ -35,8 +35,6 @@ sealed interface SecureAccountRoute {
 
     data object Loading : SecureAccountRoute
 
-    data class LocalLock(val accountId: AuthUserId) : SecureAccountRoute
-
     data class Journal(val accountId: AuthUserId) : SecureAccountRoute
 
     data object FailedClosed : SecureAccountRoute
@@ -62,10 +60,15 @@ fun resolveLocalJournalAccess(appLockState: AppLockState): LocalJournalAccess =
         AppLockState.Closed -> LocalJournalAccess.FAILED_CLOSED
     }
 
+internal fun LocalJournalAccess.requiresSecureWindow(showLockSettings: Boolean): Boolean = when (this) {
+    LocalJournalAccess.REQUIRES_UNLOCK -> true
+    LocalJournalAccess.ALLOWED -> showLockSettings
+    LocalJournalAccess.FAILED_CLOSED -> false
+}
+
 fun resolveSecureAccountRoute(
     authSession: AuthSession,
     accountSessionState: AccountTradeSessionState,
-    appLockState: AppLockState,
     logoutPending: Boolean,
 ): SecureAccountRoute {
     if (logoutPending) return SecureAccountRoute.Loading
@@ -79,7 +82,6 @@ fun resolveSecureAccountRoute(
                 resolveVerifiedAccount(
                     accountId = authSession.user.id,
                     accountSessionState = accountSessionState,
-                    appLockState = appLockState,
                 )
             }
         }
@@ -89,17 +91,12 @@ fun resolveSecureAccountRoute(
 private fun resolveVerifiedAccount(
     accountId: AuthUserId,
     accountSessionState: AccountTradeSessionState,
-    appLockState: AppLockState,
 ): SecureAccountRoute = when (accountSessionState) {
     is AccountTradeSessionState.Active -> {
         if (accountSessionState.accountId != accountId) {
             SecureAccountRoute.FailedClosed
         } else {
-            when (resolveLocalJournalAccess(appLockState)) {
-                LocalJournalAccess.ALLOWED -> SecureAccountRoute.Journal(accountId)
-                LocalJournalAccess.REQUIRES_UNLOCK -> SecureAccountRoute.LocalLock(accountId)
-                LocalJournalAccess.FAILED_CLOSED -> SecureAccountRoute.FailedClosed
-            }
+            SecureAccountRoute.Journal(accountId)
         }
     }
 
@@ -136,24 +133,6 @@ class BackgroundLockPolicy(
 
     companion object {
         const val DEFAULT_BACKGROUND_LOCK_TIMEOUT_MILLIS = 5_000L
-    }
-}
-
-class SessionLockPolicy {
-    private var lastSignedInAccountId: AuthUserId? = null
-
-    fun shouldLock(session: AuthSession): Boolean = when (session) {
-        AuthSession.Resolving -> false
-        AuthSession.SignedOut -> {
-            lastSignedInAccountId = null
-            true
-        }
-
-        is AuthSession.SignedIn -> {
-            val previousAccountId = lastSignedInAccountId
-            lastSignedInAccountId = session.user.id
-            previousAccountId != null && previousAccountId != session.user.id
-        }
     }
 }
 

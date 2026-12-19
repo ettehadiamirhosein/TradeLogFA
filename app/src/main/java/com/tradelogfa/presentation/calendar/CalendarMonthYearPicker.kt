@@ -52,12 +52,14 @@ import java.time.YearMonth
 internal fun CalendarMonthYearPicker(
     initialMonth: YearMonth,
     currentMonth: YearMonth,
+    latestMonth: YearMonth? = null,
     onResult: (YearMonth?) -> Unit,
 ) {
     var draft by rememberSaveable(initialMonth, stateSaver = monthYearDraftSaver) {
         mutableStateOf(MonthYearPickerDraft(initialMonth))
     }
     val confirmedMonth = draft.confirmedMonthOrNull()
+    val afterLatest = latestMonth != null && confirmedMonth != null && confirmedMonth > latestMonth
     val previousYear = draft.steppedYear(-1)
     val nextYear = draft.steppedYear(1)
 
@@ -104,7 +106,14 @@ internal fun CalendarMonthYearPicker(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (confirmedMonth != null) {
+                if (afterLatest) {
+                    Text(
+                        stringResource(R.string.calendar_picker_future_month),
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (confirmedMonth != null) {
                     TradePanel(color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.small) {
                         Text(
                             text = stringResource(R.string.calendar_picker_preview, formatGregorianMonth(confirmedMonth)),
@@ -129,7 +138,7 @@ internal fun CalendarMonthYearPicker(
                 onClick = {
                     onResult(draft.result(MonthYearPickerAction.CONFIRM))
                 },
-                enabled = confirmedMonth != null,
+                enabled = confirmedMonth != null && !afterLatest,
                 modifier = Modifier.heightIn(min = 48.dp),
                 shape = MaterialTheme.shapes.small,
             ) {

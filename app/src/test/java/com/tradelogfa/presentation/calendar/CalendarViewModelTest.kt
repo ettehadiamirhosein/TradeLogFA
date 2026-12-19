@@ -193,11 +193,15 @@ class CalendarViewModelTest {
         )
         runCurrent()
 
-        assertEquals(CalendarDaySummary(tradeCount = 2, score = 2L), viewModel.uiState.value.daySummaries[scoredDate])
+        assertEquals(
+            CalendarDaySummary(tradeCount = 2, score = 2L, takeProfitCount = 3L, stopLossCount = 1L),
+            viewModel.uiState.value.daySummaries[scoredDate],
+        )
         assertEquals(CalendarDaySummary(tradeCount = 2, score = 0L), viewModel.uiState.value.daySummaries[zeroDate])
         assertFalse(viewModel.uiState.value.daySummaries.containsKey(noTradesDate))
         assertEquals(2L, viewModel.uiState.value.monthlyScore)
         assertEquals(4L, viewModel.uiState.value.monthlyTradeCount)
+        assertEquals(CalendarOutcomeCounts(3L, 1L), viewModel.uiState.value.monthlyOutcomeCounts)
     }
 
     @Test

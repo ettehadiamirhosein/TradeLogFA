@@ -20,7 +20,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import com.tradelogfa.presentation.components.TradeHeading
 import com.tradelogfa.presentation.components.TradePanel
 
@@ -35,7 +34,6 @@ internal fun JournalTradeModal(
         properties = DialogProperties(
             dismissOnBackPress = canClose,
             dismissOnClickOutside = false,
-            securePolicy = SecureFlagPolicy.SecureOn,
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false,
         ),

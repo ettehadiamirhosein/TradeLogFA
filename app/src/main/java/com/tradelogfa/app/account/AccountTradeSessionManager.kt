@@ -3,6 +3,7 @@ package com.tradelogfa.app.account
 import com.tradelogfa.domain.model.AuthSession
 import com.tradelogfa.domain.model.AuthUserId
 import com.tradelogfa.domain.repository.AuthRepository
+import com.tradelogfa.domain.repository.PsychologyJournalRepository
 import com.tradelogfa.domain.repository.TradeRepository
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicBoolean
@@ -25,20 +26,11 @@ interface AccountTradeStore : Closeable {
     val accountId: AuthUserId
     val tradeRepository: TradeRepository
     val onlineJournal: OnlineJournalController? get() = null
+    val psychologyRepository: PsychologyJournalRepository
 }
 
 fun interface AccountTradeStoreFactory {
     suspend fun open(accountId: AuthUserId): AccountTradeStore
-}
-
-class AccountSessionSafetyLatch {
-    private val safe = AtomicBoolean(true)
-
-    fun isSafe(): Boolean = safe.get()
-
-    fun markUnsafe() {
-        safe.set(false)
-    }
 }
 
 sealed interface AccountTradeSessionState {
@@ -55,6 +47,7 @@ sealed interface AccountTradeSessionState {
     data class Active(
         val accountId: AuthUserId,
         val tradeRepository: TradeRepository,
+        val psychologyRepository: PsychologyJournalRepository,
         val onlineJournal: OnlineJournalController? = null,
     ) : AccountTradeSessionState
 
@@ -68,7 +61,6 @@ class AccountTradeSessionManager(
     private val storeFactory: AccountTradeStoreFactory,
     scope: CoroutineScope,
     private val beforeStoreClose: suspend (AuthUserId) -> Unit = {},
-    private val safetyLatch: AccountSessionSafetyLatch = AccountSessionSafetyLatch(),
 ) : Closeable {
     private val lock = Any()
     private val closed = AtomicBoolean(false)
@@ -95,19 +87,15 @@ class AccountTradeSessionManager(
         closeActiveStoreImmediately()
     }
 
-    suspend fun suspendAccess(): Boolean = transitionMutex.withLock {
+    suspend fun suspendAccess(): Unit = transitionMutex.withLock {
         updateState(AccountTradeSessionState.SignedOut)
-        !closeActiveStoreForTransition()
+        closeActiveStoreForTransition()
     }
 
     private suspend fun transitionTo(target: AccountTarget) = transitionMutex.withLock {
+        if (closed.get()) return@withLock
         updateState(target.transitionState())
-        val closeFailed = closeActiveStoreForTransition()
-        if (closeFailed || closed.get()) {
-            updateState(AccountTradeSessionState.Failed(target.accountIdOrNull()))
-            return
-        }
-
+        closeActiveStoreForTransition()
         when (target) {
             AccountTarget.Resolving,
             AccountTarget.SignedOut,
@@ -119,10 +107,6 @@ class AccountTradeSessionManager(
     }
 
     private suspend fun openStore(accountId: AuthUserId) {
-        if (!safetyLatch.isSafe()) {
-            updateState(AccountTradeSessionState.Failed(accountId))
-            return
-        }
         updateState(AccountTradeSessionState.Opening(accountId))
         var pendingStore: AccountTradeStore? = null
         try {
@@ -138,6 +122,7 @@ class AccountTradeSessionManager(
                         accountId = accountId,
                         tradeRepository = storeToInstall.tradeRepository,
                         onlineJournal = storeToInstall.onlineJournal,
+                        psychologyRepository = storeToInstall.psychologyRepository,
                     )
                     true
                 }
@@ -151,38 +136,33 @@ class AccountTradeSessionManager(
             try {
                 pendingStore?.close()
             } catch (_: Exception) {
-                safetyLatch.markUnsafe()
                 updateState(AccountTradeSessionState.Failed(accountId))
             }
         }
     }
 
-    private suspend fun closeActiveStoreForTransition(): Boolean {
+    private suspend fun closeActiveStoreForTransition() {
         val store = synchronized(lock) {
             activeStore
-        }
-        var consumerCloseFailed = false
-        if (store != null) {
+        } ?: return
+        for (attempt in 0 until CLOSE_ATTEMPTS) {
+            var consumersClosed = true
             try {
                 beforeStoreClose(store.accountId)
             } catch (_: Exception) {
-                consumerCloseFailed = true
+                consumersClosed = false
             }
-        }
-        val storeClosed = try {
-            store?.close()
-            true
-        } catch (_: Exception) {
-            false
-        }
-        if (storeClosed) {
-            synchronized(lock) {
-                if (activeStore === store) activeStore = null
+            val storeClosed = try {
+                store.close()
+                true
+            } catch (_: Exception) {
+                false
             }
+            if (consumersClosed && storeClosed) break
         }
-        val failed = consumerCloseFailed || !storeClosed
-        if (failed) safetyLatch.markUnsafe()
-        return failed
+        synchronized(lock) {
+            if (activeStore === store) activeStore = null
+        }
     }
 
     private fun closeActiveStoreImmediately() {
@@ -192,9 +172,12 @@ class AccountTradeSessionManager(
         try {
             store?.close()
         } catch (_: Exception) {
-            safetyLatch.markUnsafe()
             // Closing is best-effort during final manager disposal; no new store is opened.
         }
+    }
+
+    private companion object {
+        const val CLOSE_ATTEMPTS = 2
     }
 
     private fun updateState(newState: AccountTradeSessionState) {
@@ -222,15 +205,6 @@ private fun AuthSession.toAccountTarget(): AccountTarget = when (this) {
     } else {
         AccountTarget.Unverified(user.id)
     }
-}
-
-private fun AccountTarget.accountIdOrNull(): AuthUserId? = when (this) {
-    AccountTarget.Resolving,
-    AccountTarget.SignedOut,
-    -> null
-
-    is AccountTarget.Unverified -> accountId
-    is AccountTarget.SignedIn -> accountId
 }
 
 private fun AccountTarget.transitionState(): AccountTradeSessionState = when (this) {

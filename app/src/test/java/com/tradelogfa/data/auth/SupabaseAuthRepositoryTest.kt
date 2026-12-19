@@ -55,7 +55,7 @@ class SupabaseAuthRepositoryTest {
     }
 
     @Test
-    fun `email session is restored in a new client and local logout still clears it offline`() = runTest {
+    fun `email session is restored in a new client and local logout clears it without waiting on network`() = runTest {
         val sessions = MemorySessionManager()
         var pickerCleared = false
         withTestAuth(sessions, persist = true) { request ->
@@ -72,8 +72,7 @@ class SupabaseAuthRepositoryTest {
         }
 
         withTestAuth(sessions, persist = true, restore = true) { request ->
-            assertEquals("/auth/v1/logout", request.url.encodedPath)
-            throw java.io.IOException("offline")
+            throw AssertionError("Logout must not wait on a network request: ${request.url}")
         }.use { backend ->
             val repository = repository(backend.auth, clearer = { pickerCleared = true })
             val restored = repository.session.first { it is AuthSession.SignedIn } as AuthSession.SignedIn
@@ -109,10 +108,6 @@ class SupabaseAuthRepositoryTest {
                         assertEquals("new-password", request.jsonField("password"))
                         respondJson(userJson())
                     }
-                    "logout" -> {
-                        assertEquals("Bearer recovery-token", request.headers[HttpHeaders.Authorization])
-                        respond("", HttpStatusCode.NoContent)
-                    }
                     else -> error("Unexpected recovery endpoint: $endpoint")
                 }
             }.use { recovery ->
@@ -122,7 +117,7 @@ class SupabaseAuthRepositoryTest {
                     AuthResult.Success(Unit),
                     repository.completePasswordRecovery("trader@example.com", "123456", "new-password"),
                 )
-                assertEquals(listOf("recover", "verify", "user", "logout"), calls)
+                assertEquals(listOf("recover", "verify", "user"), calls)
                 assertEquals(AuthSession.SignedOut, repository.session.value)
                 assertNull(sessions.loadSession())
                 assertNull(recovery.auth.currentSessionOrNull())

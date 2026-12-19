@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_net_score">امتیاز خالص</string>
+    <string name="dashboard_average_score">میانگین امتیاز هر معامله</string>
+    <string name="dashboard_metric_unavailable">در دسترس نیست</string>
+    <string name="dashboard_win_rate_formatted">%1$s٪</string>
+    <string name="dashboard_period_empty_hint">معامله‌ای در این بازه ثبت نشده است. می‌توانید بازهٔ دیگری را انتخاب کنید.</string>
+    <string name="dashboard_recent_days_scope">مستقل از بازه و فیلترهای تحلیل</string>
+
+    <string name="dashboard_comparison_title">مقایسه با دورهٔ قبل</string>
+    <string name="dashboard_comparison_basis">تغییر دورهٔ جاری نسبت به بخش هم‌طول دورهٔ قبل</string>
+    <string name="dashboard_comparison_current">بازهٔ جاری در مقایسه</string>
+    <string name="dashboard_comparison_previous">بازهٔ قبلی در مقایسه</string>
+    <string name="dashboard_comparison_both_empty">در هیچ‌یک از دو بازه معامله‌ای برای مقایسه نیست.</string>
+    <string name="dashboard_comparison_current_empty">بازهٔ جاری معامله‌ای ندارد. برای مقایسهٔ عملکرد، هر دو بازه باید معامله داشته باشند.</string>
+    <string name="dashboard_comparison_previous_empty">بازهٔ قبلی معامله‌ای ندارد. برای مقایسهٔ عملکرد، هر دو بازه باید معامله داشته باشند.</string>
+    <string name="dashboard_change_score">تغییر امتیاز خالص</string>
+    <string name="dashboard_change_count">تغییر تعداد معاملات</string>
+    <string name="dashboard_change_win_rate">تغییر نرخ برد (واحد درصد)</string>
+    <string name="dashboard_change_average">تغییر میانگین امتیاز هر معامله</string>
+
+    <string name="dashboard_filter_summary_scope">خلاصه و مقایسه بر اساس این فیلترها هستند.</string>
+    <string name="dashboard_filter_summary_item">%1$s: \u2068%2$s\u2069</string>
+    <string name="dashboard_filter_remove">حذف فیلتر %1$s</string>
+
+    <string name="dashboard_bucket_empty">بدون معامله</string>
+    <string name="dashboard_bucket_score">امتیاز این نقطه: \u2066%1$s\u2069</string>
+    <string name="dashboard_bucket_cumulative">امتیاز تجمعی: \u2066%1$s\u2069</string>
+</resources>

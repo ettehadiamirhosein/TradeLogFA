@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dashboard_current_period">دورهٔ جاری</string>
+    <string name="dashboard_historical_period">دورهٔ گذشته</string>
+    <string name="dashboard_return_current_period">بازگشت به دورهٔ جاری</string>
+    <string name="dashboard_previous_week">هفتهٔ قبل</string>
+    <string name="dashboard_next_week">هفتهٔ بعد</string>
+    <string name="dashboard_choose_week_date">انتخاب تاریخ هفته</string>
+    <string name="dashboard_week_date_instruction">یک تاریخ میلادی از دوشنبه تا جمعه وارد کنید.</string>
+    <string name="dashboard_gregorian_month_number">شمارهٔ ماه</string>
+    <string name="dashboard_gregorian_day_number">روز ماه</string>
+    <string name="dashboard_week_invalid_date">تاریخ میلادی معتبر وارد کنید.</string>
+    <string name="dashboard_week_weekend_date">شنبه و یکشنبه روز معاملاتی نیستند. تاریخی از دوشنبه تا جمعه انتخاب کنید.</string>
+    <string name="dashboard_week_future_date">انتخاب هفته یا روز آینده امکان‌پذیر نیست.</string>
+    <string name="dashboard_comparison_historical_basis">بخش‌های هم‌طول دورهٔ انتخابی و دورهٔ قبل</string>
+    <string name="dashboard_comparison_selected">بازهٔ انتخابی در مقایسه</string>
+    <string name="dashboard_comparison_selected_empty">بازهٔ انتخابی معامله‌ای ندارد. برای مقایسهٔ عملکرد، هر دو بازه باید معامله داشته باشند.</string>
+
+    <string name="dashboard_performance_analytics">تحلیل عملکرد</string>
+    <string name="dashboard_dimension_session">سشن</string>
+    <string name="dashboard_dimension_direction">جهت</string>
+    <string name="dashboard_dimension_setup">ستاپ</string>
+    <string name="dashboard_trading_insights">بینش‌های این بازه</string>
+    <string name="dashboard_group_results">نتایج گروه‌ها</string>
+    <string name="dashboard_setup_overlap">هر معامله ممکن است در چند گروه ستاپ نمایش داده شود؛ بنابراین مجموع معاملات ستاپ‌ها برابر با تعداد معاملات یکتا نیست.</string>
+    <string name="dashboard_groups_empty">در این بازه معاملهٔ منطبقی برای تحلیل گروه‌ها وجود ندارد.</string>
+    <string name="dashboard_ranking_filtered">فیلتر این بُعد فعال است؛ آمار معاملات منطبق نمایش داده می‌شود و رتبه‌بندی مقایسه‌ای غیرفعال است.</string>
+    <string name="dashboard_ranking_insufficient">رتبه‌بندی به دست‌کم دو گروه واجد شرایط نیاز دارد: حداقل ۱۰ معامله و ۵ نتیجهٔ TP یا SL برای هر گروه.</string>
+    <string name="dashboard_ranking_tied">میانگین امتیاز تمام گروه‌های واجد شرایط یکسان است.</string>
+    <string name="dashboard_group_unranked_missing">بدون رتبه؛ مشخصات ثبت نشده</string>
+    <string name="dashboard_group_insufficient_sample">نمونه ناکافی؛ حداقل ۱۰ معامله و ۵ نتیجهٔ TP یا SL</string>
+    <string name="dashboard_group_unranked_eligible">واجد شرایط نمونه؛ بدون رتبهٔ مقایسه‌ای</string>
+    <string name="dashboard_group_rank">رتبهٔ %1$d</string>
+    <string name="dashboard_group_identity">\u2068%1$s\u2069</string>
+    <string name="dashboard_group_average_value">میانگین امتیاز هر معامله: \u2068%1$s\u2069</string>
+    <string name="dashboard_group_sample">%1$d معامله · %2$d نتیجهٔ TP یا SL</string>
+    <string name="dashboard_group_score_and_rate">امتیاز خالص: \u2066%1$s\u2069 · نرخ برد: \u2068%2$s\u2069</string>
+    <string name="dashboard_group_outcomes">حد سود (TP): %1$d · حد ضرر (SL): %2$d\nسربه‌سر (BE): %3$d · بستن دستی (MC): %4$d</string>
+    <string name="dashboard_show_outcomes">نمایش جزئیات نتایج</string>
+    <string name="dashboard_hide_outcomes">بستن جزئیات نتایج</string>
+    <string name="dashboard_previous_groups">گروه‌های قبلی</string>
+    <string name="dashboard_next_groups">گروه‌های بعدی</string>
+    <string name="dashboard_group_page">%1$d تا %2$d از %3$d گروه</string>
+    <string name="dashboard_symbol_missing">نماد ثبت نشده</string>
+    <string name="dashboard_session_missing">سشن ثبت نشده</string>
+    <string name="dashboard_direction_missing">جهت ثبت نشده</string>
+    <string name="dashboard_timeframe_missing">تایم‌فریم ثبت نشده</string>
+    <string name="dashboard_setup_missing">بدون ستاپ ثبت‌شده</string>
+    <string name="dashboard_insight_highest">بالاترین میانگین در این بازه</string>
+    <string name="dashboard_insight_lowest">پایین‌ترین میانگین در این بازه</string>
+    <string name="dashboard_insight_tied_groups">\u2068%1$s\u2069 و %2$d گروه هم‌رتبه؛ آمار زیر مربوط به این گروه است</string>
+    <string name="dashboard_insight_context">میان %1$d گروه واجد شرایط · میانگین سوی دیگر رتبه‌بندی: \u2066%2$s\u2069</string>
+
+    <string name="dashboard_daily_distribution">توزیع نتایج روزانه</string>
+    <string name="dashboard_active_days">روزهای دارای معامله</string>
+    <string name="dashboard_positive_days">روزهای مثبت</string>
+    <string name="dashboard_negative_days">روزهای منفی</string>
+    <string name="dashboard_neutral_days">روزهای خنثی</string>
+    <string name="dashboard_daily_distribution_empty">در این بازه روزی با معاملهٔ منطبق وجود ندارد.</string>
+    <string name="dashboard_day_distribution_value">%1$s: %2$d روز · \u2066%3$s\u2069</string>
+    <string name="dashboard_day_distribution_count">%1$s: %2$d روز</string>
+</resources>

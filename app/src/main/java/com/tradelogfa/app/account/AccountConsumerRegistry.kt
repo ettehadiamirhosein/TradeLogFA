@@ -26,7 +26,22 @@ class AccountConsumerRegistry {
         val accountConsumers = synchronized(lock) {
             consumers.remove(accountId)?.toList().orEmpty()
         }
-        closeEveryConsumer(accountConsumers)
+        var firstFailure: Exception? = null
+        val failedConsumers = mutableListOf<Closeable>()
+        accountConsumers.forEach { consumer ->
+            try {
+                consumer.close()
+            } catch (error: Exception) {
+                failedConsumers += consumer
+                if (firstFailure == null) firstFailure = error
+            }
+        }
+        if (failedConsumers.isNotEmpty()) {
+            synchronized(lock) {
+                consumers.getOrPut(accountId, ::mutableSetOf).addAll(failedConsumers)
+            }
+        }
+        firstFailure?.let { throw it }
     }
 
     fun closeAll() {

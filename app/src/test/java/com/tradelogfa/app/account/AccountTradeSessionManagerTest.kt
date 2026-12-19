@@ -7,18 +7,22 @@ import com.tradelogfa.domain.model.AuthUser
 import com.tradelogfa.domain.model.AuthUserId
 import com.tradelogfa.domain.model.CompletedTrade
 import com.tradelogfa.domain.model.GregorianJournalDate
+import com.tradelogfa.domain.model.PsychologyEntry
 import com.tradelogfa.domain.model.SavedTrade
 import com.tradelogfa.domain.model.TradeId
 import com.tradelogfa.domain.repository.FakeAuthRepository
+import com.tradelogfa.domain.repository.FakePsychologyJournalRepository
 import com.tradelogfa.domain.repository.TradeRepository
+import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +59,8 @@ class AccountTradeSessionManagerTest {
         runCurrent()
         authRepository.emitSession(AuthSession.SignedIn(authUser("account-a")))
         runCurrent()
+        val oldRepository = (manager.state.value as AccountTradeSessionState.Active).psychologyRepository
+        oldRepository.save(PsychologyEntry(LocalDate.of(2026, 12, 1), notes = "حساب الف"), null)
         authRepository.emitSession(AuthSession.SignedIn(authUser("account-b")))
         runCurrent()
 
@@ -64,6 +70,8 @@ class AccountTradeSessionManagerTest {
         )
         val active = manager.state.value as AccountTradeSessionState.Active
         assertEquals(AuthUserId("account-b"), active.accountId)
+        assertNotSame(oldRepository, active.psychologyRepository)
+        assertTrue(active.psychologyRepository.observeEntries().first().isEmpty())
         manager.close()
     }
 
@@ -157,24 +165,24 @@ class AccountTradeSessionManagerTest {
     }
 
     @Test
-    fun `failed database close is retained and retried before logout can continue`() = runTest {
+    fun `failed close during logout does not lock the account and next sign in opens a new store`() = runTest {
         val authRepository = authRepository(AuthSession.SignedOut)
         val storeFactory = RecordingStoreFactory()
-        val safetyLatch = AccountSessionSafetyLatch()
         val manager = AccountTradeSessionManager(
             authRepository,
             storeFactory,
             backgroundScope,
-            safetyLatch = safetyLatch,
         )
         runCurrent()
         authRepository.emitSession(AuthSession.SignedIn(authUser("account-a")))
         runCurrent()
         storeFactory.closeFailuresRemaining[AuthUserId("account-a")] = 1
 
-        assertFalse(manager.suspendAccess())
-        assertFalse(safetyLatch.isSafe())
-        assertTrue(manager.suspendAccess())
+        manager.suspendAccess()
+        assertEquals(AccountTradeSessionState.SignedOut, manager.state.value)
+        authRepository.emitSession(AuthSession.SignedOut)
+        runCurrent()
+        assertEquals(AccountTradeSessionState.SignedOut, manager.state.value)
 
         assertEquals(
             listOf("open:account-a", "close:account-a", "close:account-a"),
@@ -186,15 +194,40 @@ class AccountTradeSessionManagerTest {
             authRepository,
             storeFactory,
             backgroundScope,
-            safetyLatch = safetyLatch,
         )
         authRepository.emitSession(AuthSession.SignedIn(authUser("account-b")))
         runCurrent()
-        assertEquals(
-            AccountTradeSessionState.Failed(AuthUserId("account-b")),
-            nextManager.state.value,
-        )
+        assertTrue(nextManager.state.value is AccountTradeSessionState.Active)
+        assertEquals(AuthUserId("account-b"), (nextManager.state.value as AccountTradeSessionState.Active).accountId)
         nextManager.close()
+    }
+
+    @Test
+    fun `failed consumer close is retried without blocking logout`() = runTest {
+        val authRepository = authRepository(AuthSession.SignedOut)
+        val storeFactory = RecordingStoreFactory()
+        var consumerAttempts = 0
+        val manager = AccountTradeSessionManager(
+            authRepository = authRepository,
+            storeFactory = storeFactory,
+            scope = backgroundScope,
+            beforeStoreClose = {
+                consumerAttempts += 1
+                if (consumerAttempts == 1) error("Configured consumer close failure")
+            },
+        )
+        runCurrent()
+        authRepository.emitSession(AuthSession.SignedIn(authUser("account-a")))
+        runCurrent()
+
+        manager.suspendAccess()
+        assertEquals(AccountTradeSessionState.SignedOut, manager.state.value)
+        assertEquals(2, consumerAttempts)
+        assertEquals(
+            listOf("open:account-a", "close:account-a", "close:account-a"),
+            storeFactory.events,
+        )
+        manager.close()
     }
 }
 
@@ -241,6 +274,7 @@ private class RecordingStore(
     private val shouldFailClose: () -> Boolean,
 ) : AccountTradeStore {
     override val tradeRepository: TradeRepository = EmptyTradeRepository
+    override val psychologyRepository = FakePsychologyJournalRepository()
 
     override fun close() {
         events += "close:${accountId.value}"

@@ -36,12 +36,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -102,9 +104,76 @@ internal fun DashboardFilterPanel(
                     tint = colors.primary,
                 )
             }
+            if (filters.isActive) ActiveFilterSummary(filters, onUpdateFilters)
             if (expanded) {
                 HorizontalDivider(color = colors.outlineVariant)
                 DashboardFilterFields(filters, options, onUpdateFilters, onResetFilters)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActiveFilterSummary(
+    filters: DashboardFilters,
+    onUpdateFilters: (DashboardFilters.() -> DashboardFilters) -> Unit,
+) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        AnalyticsNote(R.string.dashboard_filter_summary_scope)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            filters.symbol?.let {
+                ActiveFilterChip(R.string.trade_symbol, it) { onUpdateFilters { copy(symbol = null) } }
+            }
+            filters.session?.let {
+                ActiveFilterChip(R.string.dashboard_filter_session, stringResource(it.label)) {
+                    onUpdateFilters { copy(session = null) }
+                }
+            }
+            filters.direction?.let {
+                ActiveFilterChip(R.string.dashboard_filter_direction, stringResource(it.label)) {
+                    onUpdateFilters { copy(direction = null) }
+                }
+            }
+            filters.timeframeMinutes?.let {
+                ActiveFilterChip(R.string.dashboard_filter_timeframe, stringResource(R.string.trade_timeframe_value, it)) {
+                    onUpdateFilters { copy(timeframeMinutes = null) }
+                }
+            }
+            filters.setup?.let {
+                ActiveFilterChip(R.string.dashboard_filter_setup, stringResource(it.label)) {
+                    onUpdateFilters { copy(setup = null) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveFilterChip(@StringRes title: Int, value: String, onRemove: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    val label = stringResource(R.string.dashboard_filter_summary_item, stringResource(title), value)
+    val removeLabel = stringResource(R.string.dashboard_filter_remove, label)
+    Row(
+        Modifier.heightIn(min = 48.dp)
+            .clip(shape)
+            .clickable(role = Role.Button, onClickLabel = removeLabel, onClick = onRemove)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(shape = shape, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium)
+                Text("×", Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleSmall)
             }
         }
     }

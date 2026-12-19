@@ -1,5 +1,7 @@
 import java.net.URI
 import java.util.Properties
+import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import com.google.gms.googleservices.GoogleServicesTask
 
 plugins {
     id("com.android.application")
@@ -36,6 +38,24 @@ require(googleWebClientId.isEmpty() || Regex("[A-Za-z0-9_-]+\\.apps\\.googleuser
     "SUPABASE_GOOGLE_WEB_CLIENT_ID must be a Google OAuth Web Client ID."
 }
 
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+    androidComponents {
+        onVariants(selector().withBuildType("qa")) {
+            tasks.named<GoogleServicesTask>("processQaGoogleServices") {
+                googleServicesJsonFiles.set(emptyList())
+                missingGoogleServicesStrategy.set(MissingGoogleServicesStrategy.IGNORE)
+                outputs.upToDateWhen { !outputDirectory.get().asFile.exists() }
+                doLast {
+                    check(outputDirectory.get().asFile.deleteRecursively()) {
+                        "Could not clear generated Google Services resources for QA."
+                    }
+                }
+            }
+        }
+    }
+}
+
 android {
     namespace = "com.tradelogfa"
     compileSdk = 36
@@ -51,9 +71,20 @@ android {
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
         buildConfigField("String", "SUPABASE_GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        resValue("bool", "debug_account_mode_enabled", "true")
     }
 
     buildTypes {
+        create("qa") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
+            buildConfigField("String", "SUPABASE_URL", "\"\"")
+            buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"\"")
+            buildConfigField("String", "SUPABASE_GOOGLE_WEB_CLIENT_ID", "\"\"")
+            matchingFallbacks += "debug"
+            resValue("bool", "debug_account_mode_enabled", "false")
+        }
         release {
             isMinifyEnabled = false
         }

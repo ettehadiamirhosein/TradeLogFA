@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -52,6 +55,7 @@ import com.tradelogfa.domain.model.AuthSession
 @Composable
 fun AuthScreen(
     state: AuthUiState,
+    onRememberLoginChanged: (Boolean) -> Unit,
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onPasswordConfirmationChanged: (String) -> Unit,
@@ -115,6 +119,7 @@ fun AuthScreen(
                         ) {
                             AuthContent(
                                 state = state,
+                                onRememberLoginChanged = onRememberLoginChanged,
                                 onEmailChanged = onEmailChanged,
                                 onPasswordChanged = onPasswordChanged,
                                 onPasswordConfirmationChanged = onPasswordConfirmationChanged,
@@ -176,6 +181,7 @@ private fun AuthBrandHeader() {
 @Composable
 private fun AuthContent(
     state: AuthUiState,
+    onRememberLoginChanged: (Boolean) -> Unit,
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onPasswordConfirmationChanged: (String) -> Unit,
@@ -197,6 +203,7 @@ private fun AuthContent(
         AuthSession.SignedOut -> when (state.page) {
             AuthPage.LOGIN -> LoginContent(
                 state,
+                onRememberLoginChanged,
                 onEmailChanged,
                 onPasswordChanged,
                 onSignIn,
@@ -256,6 +263,7 @@ private fun AuthContent(
 @Composable
 private fun LoginContent(
     state: AuthUiState,
+    onRememberLoginChanged: (Boolean) -> Unit,
     onEmailChanged: (String) -> Unit,
     onPasswordChanged: (String) -> Unit,
     onSignIn: () -> Unit,
@@ -274,6 +282,17 @@ private fun LoginContent(
         imeAction = ImeAction.Done,
         onValueChanged = onPasswordChanged,
     )
+    Row(
+        modifier = Modifier.fillMaxWidth().toggleable(
+            value = state.rememberLogin, enabled = !state.isSubmitting,
+            role = Role.Checkbox, onValueChange = onRememberLoginChanged,
+        ).padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Checkbox(checked = state.rememberLogin, onCheckedChange = null, enabled = !state.isSubmitting)
+        Text(stringResource(R.string.auth_remember_login))
+    }
     AuthPrimaryButton(
         label = stringResource(R.string.auth_login_action),
         isSubmitting = state.isSubmitting,
@@ -676,6 +695,7 @@ private fun authErrorMessage(error: AuthUiError): String = stringResource(
         AuthUiError.OPERATION_NOT_ALLOWED -> R.string.auth_error_operation_disabled
         AuthUiError.RECENT_LOGIN_REQUIRED -> R.string.auth_error_recent_login
         AuthUiError.UNKNOWN -> R.string.auth_error_unknown
+        AuthUiError.REMEMBER_LOGIN_FAILED -> R.string.auth_remember_login_failed
     },
 )
 

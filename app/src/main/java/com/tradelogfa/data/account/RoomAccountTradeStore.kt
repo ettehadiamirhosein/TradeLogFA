@@ -5,6 +5,7 @@ import com.tradelogfa.app.account.AccountTradeStore
 import com.tradelogfa.app.account.AccountTradeStoreFactory
 import com.tradelogfa.data.local.TradeImageFiles
 import com.tradelogfa.data.local.TradeLogDatabase
+import com.tradelogfa.data.repository.RoomPsychologyJournalRepository
 import com.tradelogfa.data.repository.RoomTradeRepository
 import com.tradelogfa.domain.model.AuthUserId
 import com.tradelogfa.domain.repository.TradeRepository
@@ -37,6 +38,7 @@ private class RoomAccountTradeStore(
     imageFiles: TradeImageFiles,
 ) : AccountTradeStore {
     override val tradeRepository: TradeRepository = RoomTradeRepository(database.tradeDao(), imageFiles)
+    override val psychologyRepository = RoomPsychologyJournalRepository(database)
 
     override fun close() {
         database.close()

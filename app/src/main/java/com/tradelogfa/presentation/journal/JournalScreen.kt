@@ -165,11 +165,20 @@ internal fun JournalScreen(
                     }
                 }
                 item { JournalDateHeader(state, jalaliDate, onPreviousDay, onNextDay) }
+                if (state.isMarketClosed) {
+                    item {
+                        JournalMessageCard(
+                            title = stringResource(R.string.market_closed_title),
+                            message = stringResource(R.string.market_closed_message),
+                            isError = false,
+                        )
+                    }
+                }
                 item {
                     AddTradeButton(
                         label = stringResource(R.string.journal_add_title),
                         onClick = onStartCreating,
-                        enabled = state.canNavigate,
+                        enabled = state.canNavigate && !state.isMarketClosed,
                     )
                 }
                 if (state.isLoading || state.loadErrorMessage != null || state.trades.isEmpty()) {
@@ -180,6 +189,7 @@ internal fun JournalScreen(
                         JournalTradeRow(
                             savedTrade = trade,
                             actionsEnabled = state.canNavigate,
+                            editEnabled = state.canNavigate && !state.isMarketClosed,
                             onRead = { viewedId = trade.id },
                             onEdit = { onEditTrade(trade) },
                             onDelete = { onRequestDelete(trade) },
@@ -299,6 +309,7 @@ private fun JournalLoadStatus(state: JournalUiState, onRetry: () -> Unit) {
 private fun JournalTradeRow(
     savedTrade: SavedTrade,
     actionsEnabled: Boolean,
+    editEnabled: Boolean,
     onRead: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
@@ -363,6 +374,7 @@ private fun JournalTradeRow(
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.journal_edit)) },
+                        enabled = editEnabled,
                         onClick = {
                             showActions = false
                             onEdit()

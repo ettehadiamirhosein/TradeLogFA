@@ -4,10 +4,10 @@ import android.content.Context
 import androidx.credentials.CredentialManager
 import com.tradelogfa.BuildConfig
 import com.tradelogfa.app.account.AccountTradeStoreFactory
-import com.tradelogfa.app.account.AccountSessionSafetyLatch
 import com.tradelogfa.app.account.LegacyTradeImporter
 import com.tradelogfa.app.security.AppLockController
 import com.tradelogfa.data.account.RoomLegacyTradeImporter
+import com.tradelogfa.data.account.RoomAccountTradeStoreFactory
 import com.tradelogfa.data.account.SharedPreferencesAccountVaultRegistry
 import com.tradelogfa.data.account.SupabaseAccountTradeStoreFactory
 import com.tradelogfa.data.auth.CredentialManagerStateClearer
@@ -19,12 +19,14 @@ import com.tradelogfa.data.local.TradeLogDatabase
 import com.tradelogfa.data.remote.createConfiguredSupabaseClient
 import com.tradelogfa.data.remote.createRecoverySupabaseClient
 import com.tradelogfa.data.remote.observeInternetConnectivity
+import com.tradelogfa.data.repository.RoomPsychologyJournalRepository
 import com.tradelogfa.data.repository.RoomTradeRepository
 import com.tradelogfa.data.security.AndroidBiometricAuthenticator
 import com.tradelogfa.data.security.LocalAppLockRepository
 import com.tradelogfa.data.security.SharedPreferencesPinCredentialStore
 import com.tradelogfa.domain.repository.AuthRepository
 import com.tradelogfa.domain.repository.AppLockRepository
+import com.tradelogfa.domain.repository.PsychologyJournalRepository
 import com.tradelogfa.domain.repository.TradeRepository
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +57,7 @@ class AppContainer(context: Context) {
         CredentialManager.create(applicationContext)
     }
 
-    val accountSessionSafetyLatch = AccountSessionSafetyLatch()
+    internal val rememberedLoginStore = com.tradelogfa.data.auth.AndroidRememberedLoginStore(applicationContext, BuildConfig.SUPABASE_URL)
 
     val tradeRepository: TradeRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         RoomTradeRepository(
@@ -64,8 +66,13 @@ class AppContainer(context: Context) {
         )
     }
 
+    internal val psychologyRepository: PsychologyJournalRepository by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RoomPsychologyJournalRepository(database)
+    }
+
     val accountTradeStoreFactory: AccountTradeStoreFactory by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         SupabaseAccountTradeStoreFactory(
+            localStoreFactory = RoomAccountTradeStoreFactory(applicationContext, accountVaultRegistry),
             authClient = checkNotNull(supabaseClient),
             applicationScope = applicationScope,
             imageStager = AndroidTradeImageStager(applicationContext.cacheDir),

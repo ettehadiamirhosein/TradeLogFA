@@ -7,13 +7,14 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 @Database(
-    entities = [TradeEntity::class],
-    version = 2,
+    entities = [TradeEntity::class, PsychologyEntryEntity::class],
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(FinalResultTypeConverter::class)
 abstract class TradeLogDatabase : RoomDatabase() {
     abstract fun tradeDao(): TradeDao
+    abstract fun psychologyEntryDao(): PsychologyEntryDao
 
     companion object {
         internal const val LEGACY_DATABASE_NAME = "trade_log.db"
@@ -28,7 +29,7 @@ abstract class TradeLogDatabase : RoomDatabase() {
 
         internal fun open(context: Context, databaseName: String): TradeLogDatabase =
             Room.databaseBuilder(context.applicationContext, TradeLogDatabase::class.java, databaseName)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }
